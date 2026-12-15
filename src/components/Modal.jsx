@@ -71,7 +71,7 @@ const overlayStyle = {
 const modalStyle = {
   background: "var(--surface)", border: "1px solid var(--border)",
   borderRadius: "var(--radius-lg)", boxShadow: "var(--shadow-md)",
-  padding: "2rem", minWidth: 300, maxWidth: "90vw",
+  padding: "2rem", boxSizing: "border-box", minWidth: "min(300px, 90vw)", maxWidth: "90vw",
   textAlign: "center", position: "relative",
 };
 const modalCloseStyle = {
