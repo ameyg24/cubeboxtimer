@@ -26,7 +26,8 @@ export function Modal({ titleId, onClose, children }) {
       }
       if (e.key !== "Tab") return;
       const items = Array.from(dialog.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
-        (item) => item.tabIndex >= 0 && !item.matches(":disabled")
+        (item) => item.tabIndex >= 0 && !item.matches(":disabled, input[type=hidden]") &&
+          !item.closest("[hidden], [inert]")
       );
       if (items.length === 0) return;
       const firstItem = items[0];
