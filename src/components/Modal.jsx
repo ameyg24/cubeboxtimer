@@ -25,7 +25,9 @@ export function Modal({ titleId, onClose, children }) {
         return;
       }
       if (e.key !== "Tab") return;
-      const items = dialog.querySelectorAll(FOCUSABLE_SELECTOR);
+      const items = Array.from(dialog.querySelectorAll(FOCUSABLE_SELECTOR)).filter(
+        (item) => item.tabIndex >= 0 && !item.matches(":disabled")
+      );
       if (items.length === 0) return;
       const firstItem = items[0];
       const lastItem = items[items.length - 1];
