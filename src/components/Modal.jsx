@@ -14,6 +14,11 @@ export function Modal({ titleId, onClose, children }) {
     const first = dialog.querySelector(FOCUSABLE_SELECTOR);
     (first || dialog).focus();
 
+    return () => previouslyFocused?.focus?.();
+  }, []);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
         onClose();
@@ -35,7 +40,6 @@ export function Modal({ titleId, onClose, children }) {
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
-      previouslyFocused?.focus?.();
     };
   }, [onClose]);
 
