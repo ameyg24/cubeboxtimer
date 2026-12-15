@@ -188,4 +188,17 @@ describe("Modal", () => {
     await user.tab();
     expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
   });
+
+  it("lets a child consume Escape", async () => {
+    const user = userEvent.setup();
+    const close = vi.fn();
+    render(
+      <Modal onClose={close}>
+        <input onKeyDown={(event) => event.preventDefault()} />
+      </Modal>
+    );
+    await user.tab();
+    await user.keyboard("{Escape}");
+    expect(close).not.toHaveBeenCalled();
+  });
 });
