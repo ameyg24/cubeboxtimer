@@ -132,4 +132,18 @@ describe("Modal", () => {
     await user.tab();
     expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
   });
+
+  it("skips programmatic-only buttons", async () => {
+    const user = userEvent.setup();
+    render(
+      <Modal onClose={vi.fn()}>
+        <textarea aria-label="Note" />
+        <button tabIndex={-1}>Preview</button>
+      </Modal>
+    );
+    await user.tab({ shift: true });
+    expect(screen.getByRole("textbox")).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+  });
 });
