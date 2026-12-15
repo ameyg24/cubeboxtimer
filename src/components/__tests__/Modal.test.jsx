@@ -118,4 +118,18 @@ describe("Modal", () => {
     expect(close).toHaveBeenCalledOnce();
     expect(submit).not.toHaveBeenCalled();
   });
+
+  it("skips disabled fieldsets", async () => {
+    const user = userEvent.setup();
+    render(
+      <Modal onClose={vi.fn()}>
+        <textarea aria-label="Note" />
+        <fieldset disabled><button>Save</button></fieldset>
+      </Modal>
+    );
+    await user.tab({ shift: true });
+    expect(screen.getByRole("textbox")).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Close" })).toHaveFocus();
+  });
 });
