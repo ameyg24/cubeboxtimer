@@ -49,7 +49,7 @@ export function Modal({ titleId, onClose, children }) {
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div ref={dialogRef} style={modalStyle} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
-        <button onClick={onClose} style={modalCloseStyle} aria-label="Close">×</button>
+        <button type="button" onClick={onClose} style={modalCloseStyle} aria-label="Close">×</button>
         {children}
       </div>
     </div>
