@@ -77,5 +77,5 @@ const modalStyle = {
 };
 const modalCloseStyle = {
   position: "absolute", top: 12, right: 12, background: "none",
-  border: "none", fontSize: 20, cursor: "pointer", color: "var(--text-muted)",
+  border: "none", minWidth: 32, minHeight: 32, fontSize: 20, cursor: "pointer", color: "var(--text-muted)",
 };
