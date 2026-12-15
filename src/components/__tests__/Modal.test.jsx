@@ -201,4 +201,15 @@ describe("Modal", () => {
     await user.keyboard("{Escape}");
     expect(close).not.toHaveBeenCalled();
   });
+
+  it("recovers reverse Tab after removing a focused field", async () => {
+    const user = userEvent.setup();
+    const close = vi.fn();
+    const { rerender } = render(<Modal onClose={close}><input /></Modal>);
+    await user.tab();
+    expect(screen.getByRole("textbox")).toHaveFocus();
+    rerender(<Modal onClose={close}><button>Done</button></Modal>);
+    await user.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Done" })).toHaveFocus();
+  });
 });
