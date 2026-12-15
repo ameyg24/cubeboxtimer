@@ -20,6 +20,7 @@ export function Modal({ titleId, onClose, children }) {
   useEffect(() => {
     const dialog = dialogRef.current;
     const handleKeyDown = (e) => {
+      if (e.defaultPrevented || e.isComposing) return;
       if (e.key === "Escape") {
         onClose();
         return;
