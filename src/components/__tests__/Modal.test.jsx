@@ -108,4 +108,14 @@ describe("Modal", () => {
     await user.click(overlay);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
+
+  it("closes without submitting a parent form", async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn((event) => event.preventDefault());
+    const close = vi.fn();
+    render(<form onSubmit={submit}><Modal onClose={close} /></form>);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(close).toHaveBeenCalledOnce();
+    expect(submit).not.toHaveBeenCalled();
+  });
 });
