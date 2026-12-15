@@ -72,6 +72,7 @@ const modalStyle = {
   background: "var(--surface)", border: "1px solid var(--border)",
   borderRadius: "var(--radius-lg)", boxShadow: "var(--shadow-md)",
   padding: "2rem", boxSizing: "border-box", minWidth: "min(300px, 90vw)", maxWidth: "90vw",
+  maxHeight: "90dvh", overflow: "auto", overscrollBehavior: "contain",
   textAlign: "center", position: "relative",
 };
 const modalCloseStyle = {
