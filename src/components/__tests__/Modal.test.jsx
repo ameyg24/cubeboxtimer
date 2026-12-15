@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { useState } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -32,6 +32,27 @@ describe("Modal", () => {
 
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close" }));
+  });
+
+  it("keeps focus across rerenders and uses the latest Escape handler", async () => {
+    const user = userEvent.setup();
+    const original = vi.fn();
+    const updated = vi.fn();
+    const dialog = (onClose) => (
+      <Modal titleId="title" onClose={onClose}>
+        <h2 id="title">Edit solve</h2>
+        <input aria-label="Note" />
+      </Modal>
+    );
+    const { rerender } = render(dialog(original));
+    const field = screen.getByRole("textbox");
+    await user.click(field);
+    rerender(dialog(updated));
+
+    expect(field).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(updated).toHaveBeenCalledTimes(1);
+    expect(original).not.toHaveBeenCalled();
   });
 
   it("is labelled and marked modal for assistive tech", async () => {
