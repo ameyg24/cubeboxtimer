@@ -107,7 +107,7 @@ const Timer = ({
         </button>
       )}
       <div className="timer-instructions" style={{ opacity: running ? 0 : 1, transition: "opacity 0.2s" }}>
-        {stopped ? "Space · click Start for next solve" : "Hold Space then release to start"}
+        {stopped ? "Hold Space then release for the next solve" : "Hold Space then release to start"}
       </div>
     </div>
   );
