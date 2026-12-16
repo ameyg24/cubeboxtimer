@@ -1,5 +1,5 @@
 // WCA-compliant timer: renders the running time and reports the final solve.
-import React, { useState, useRef, useEffect } from "react";
+import React, { useCallback, useState, useRef, useEffect } from "react";
 
 const Timer = ({
   onSolveComplete,
@@ -38,7 +38,7 @@ const Timer = ({
     rafRef.current = requestAnimationFrame(updateTime);
   };
 
-  const stopTimer = () => {
+  const stopTimer = useCallback(() => {
     setRunning(false);
     runningRef.current = false;
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -49,7 +49,7 @@ const Timer = ({
     setTimerRunning && setTimerRunning(false);
     onSolveComplete({ millis: Math.round(elapsed), penalty: pendingPenalty || null });
     // Do not reset displayTime here; keep until next start
-  };
+  }, [onSolveComplete, pendingPenalty, setTimerRunning]);
 
   // Spacebar: only handle stop when timer is running
   useEffect(() => {
@@ -61,7 +61,7 @@ const Timer = ({
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [stopTimer]);
 
   // Start timer if startSignal changes
   useEffect(() => {
