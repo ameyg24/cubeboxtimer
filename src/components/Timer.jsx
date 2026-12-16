@@ -92,7 +92,7 @@ const Timer = ({
       tabIndex={0}
       style={{ background: "transparent", boxShadow: "none", border: "none" }}
     >
-      <div className="timer-value" style={{ color: timerColor, transition: "color 0.15s" }}>
+      <div role="timer" aria-label="Elapsed time in seconds" className="timer-value" style={{ color: timerColor, transition: "color 0.15s" }}>
         {(displayTime / 1000).toFixed(2)}
       </div>
       {/* Only show Start/Stop button if hideStartButton and showMainButtons are NOT true */}
