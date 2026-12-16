@@ -37,10 +37,17 @@ const Timer = ({
     rafRef.current = requestAnimationFrame(updateTime);
   }, [inspectionActive, setTimerRunning]);
 
+  const cancelFrame = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+  }, []);
+
   const stopTimer = useCallback(() => {
     setRunning(false);
     runningRef.current = false;
-    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    cancelFrame();
     const endTime = performance.now();
     const elapsed = endTime - startTimeRef.current;
     setDisplayTime(elapsed);
@@ -48,7 +55,7 @@ const Timer = ({
     setTimerRunning && setTimerRunning(false);
     onSolveComplete({ millis: Math.round(elapsed), penalty: pendingPenalty || null });
     // Do not reset displayTime here; keep until next start
-  }, [onSolveComplete, pendingPenalty, setTimerRunning]);
+  }, [cancelFrame, onSolveComplete, pendingPenalty, setTimerRunning]);
 
   // Spacebar: only handle stop when timer is running
   useEffect(() => {
@@ -72,11 +79,7 @@ const Timer = ({
     }
   }, [startSignal, startTimer]);
 
-  useEffect(() => {
-    return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    };
-  }, []);
+  useEffect(() => cancelFrame, [cancelFrame]);
 
   // Color logic using CSS variables
   let timerColor = "var(--text)";
