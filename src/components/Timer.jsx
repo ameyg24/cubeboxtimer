@@ -19,7 +19,7 @@ const Timer = ({
   const prevStartSignal = useRef(startSignal);
 
   // Accurate timer using performance.now()
-  const startTimer = () => {
+  const startTimer = useCallback(() => {
     // If inspection still active, do not start (safety)
     if (inspectionActive) return;
     setRunning(true);
@@ -28,15 +28,14 @@ const Timer = ({
     setTimerRunning && setTimerRunning(true);
     startTimeRef.current = performance.now();
     setDisplayTime(0);
-    rafRef.current = requestAnimationFrame(updateTime);
-  };
 
-  const updateTime = () => {
-    if (!runningRef.current) return;
-    const now = performance.now();
-    setDisplayTime(now - startTimeRef.current);
+    function updateTime() {
+      if (!runningRef.current) return;
+      setDisplayTime(performance.now() - startTimeRef.current);
+      rafRef.current = requestAnimationFrame(updateTime);
+    }
     rafRef.current = requestAnimationFrame(updateTime);
-  };
+  }, [inspectionActive, setTimerRunning]);
 
   const stopTimer = useCallback(() => {
     setRunning(false);
@@ -71,7 +70,7 @@ const Timer = ({
         startTimer();
       }
     }
-  }, [startSignal, inspectionActive]);
+  }, [startSignal, startTimer]);
 
   useEffect(() => {
     return () => {
