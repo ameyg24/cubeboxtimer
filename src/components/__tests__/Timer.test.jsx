@@ -88,3 +88,11 @@ it("releases the animation and keyboard listener on unmount", () => {
   expect(vi.getTimerCount()).toBe(baseline);
   expect(complete).not.toHaveBeenCalled();
 });
+
+it("records only one solve for consecutive stop presses", () => {
+  const { update, complete } = setup();
+  update({ startSignal: 1 });
+  space();
+  space();
+  expect(complete).toHaveBeenCalledOnce();
+});
