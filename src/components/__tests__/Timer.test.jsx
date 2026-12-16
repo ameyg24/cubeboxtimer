@@ -1,0 +1,45 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import Timer from "../Timer.jsx";
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function setup(initial = {}) {
+  const complete = vi.fn();
+  const running = vi.fn();
+  let props = { onSolveComplete: complete, setTimerRunning: running, startSignal: 0, ...initial };
+  const view = render(<Timer {...props} />);
+  function update(changes) {
+    props = { ...props, ...changes };
+    view.rerender(<Timer {...props} />);
+  }
+  return { complete, running, update, unmount: view.unmount };
+}
+
+const space = () => fireEvent.keyDown(document, { code: "Space" });
+const advance = (ms) => act(() => vi.advanceTimersByTime(ms));
+
+it("includes the inspection penalty supplied with the start signal on Space stop", () => {
+  const { update, complete } = setup();
+  update({ startSignal: 1, pendingPenalty: "+2" });
+  advance(1234);
+  space();
+  expect(complete).toHaveBeenCalledWith({ millis: 1234, penalty: "+2" });
+});
+
+it("sends a keyboard solve to the current completion handler", () => {
+  const { update, complete } = setup();
+  update({ startSignal: 1 });
+  const current = vi.fn();
+  update({ onSolveComplete: current });
+  space();
+  expect(current).toHaveBeenCalledOnce();
+  expect(complete).not.toHaveBeenCalled();
+});
