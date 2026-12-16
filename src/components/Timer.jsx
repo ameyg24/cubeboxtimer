@@ -21,7 +21,7 @@ const Timer = ({
   // Accurate timer using performance.now()
   const startTimer = useCallback(() => {
     // If inspection still active, do not start (safety)
-    if (inspectionActive) return;
+    if (inspectionActive || runningRef.current) return;
     setRunning(true);
     runningRef.current = true;
     setStopped(false);
@@ -45,6 +45,7 @@ const Timer = ({
   }, []);
 
   const stopTimer = useCallback(() => {
+    if (!runningRef.current) return;
     setRunning(false);
     runningRef.current = false;
     cancelFrame();
@@ -73,9 +74,7 @@ const Timer = ({
   useEffect(() => {
     if (startSignal !== undefined && startSignal !== prevStartSignal.current) {
       prevStartSignal.current = startSignal;
-      if (!runningRef.current) {
-        startTimer();
-      }
+      startTimer();
     }
   }, [startSignal, startTimer]);
 
