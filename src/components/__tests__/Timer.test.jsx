@@ -117,3 +117,17 @@ it("freezes the displayed result between frames until the next start", () => {
   update({ startSignal: 2 });
   expect(value).toHaveTextContent("0.00");
 });
+
+it("keeps click and keyboard results consistent across successive solves", () => {
+  const { update, complete } = setup({ pendingPenalty: "+2" });
+  fireEvent.click(screen.getByRole("button", { name: "Start timer" }));
+  advance(723);
+  fireEvent.click(screen.getByRole("button", { name: "Stop timer" }));
+  update({ startSignal: 1, pendingPenalty: null });
+  advance(314);
+  space();
+  expect(complete.mock.calls).toEqual([
+    [{ millis: 723, penalty: "+2" }],
+    [{ millis: 314, penalty: null }],
+  ]);
+});
