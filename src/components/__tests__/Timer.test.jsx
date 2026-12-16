@@ -43,3 +43,14 @@ it("sends a keyboard solve to the current completion handler", () => {
   expect(current).toHaveBeenCalledOnce();
   expect(complete).not.toHaveBeenCalled();
 });
+
+it("ignores repeat start signals mid-solve without resetting elapsed time", () => {
+  const { update, running, complete } = setup();
+  update({ startSignal: 1 });
+  advance(350);
+  update({ startSignal: 2 });
+  advance(475);
+  space();
+  expect(complete).toHaveBeenCalledWith({ millis: 825, penalty: null });
+  expect(running.mock.calls).toEqual([[true], [false]]);
+});
