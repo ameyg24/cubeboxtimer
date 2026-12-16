@@ -54,3 +54,12 @@ it("ignores repeat start signals mid-solve without resetting elapsed time", () =
   expect(complete).toHaveBeenCalledWith({ millis: 825, penalty: null });
   expect(running.mock.calls).toEqual([[true], [false]]);
 });
+
+it("waits for a fresh signal after inspection blocks a start", () => {
+  const { update, running } = setup({ inspectionActive: true });
+  update({ startSignal: 1 });
+  update({ inspectionActive: false });
+  expect(running).not.toHaveBeenCalled();
+  update({ startSignal: 2 });
+  expect(running).toHaveBeenCalledWith(true);
+});
