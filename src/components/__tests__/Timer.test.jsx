@@ -96,3 +96,12 @@ it("records only one solve for consecutive stop presses", () => {
   space();
   expect(complete).toHaveBeenCalledOnce();
 });
+
+it("ignores auto-repeat while Space is held", () => {
+  const { update, complete } = setup();
+  update({ startSignal: 1 });
+  fireEvent.keyDown(document, { code: "Space", repeat: true });
+  expect(complete).not.toHaveBeenCalled();
+  space();
+  expect(complete).toHaveBeenCalledOnce();
+});
