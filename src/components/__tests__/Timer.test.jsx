@@ -77,3 +77,14 @@ it("cancels a zero-valued animation request on stop", () => {
     cancel.mockRestore();
   }
 });
+
+it("releases the animation and keyboard listener on unmount", () => {
+  const { update, unmount, complete } = setup();
+  const baseline = vi.getTimerCount();
+  update({ startSignal: 1 });
+  expect(vi.getTimerCount()).toBeGreaterThan(baseline);
+  unmount();
+  space();
+  expect(vi.getTimerCount()).toBe(baseline);
+  expect(complete).not.toHaveBeenCalled();
+});
