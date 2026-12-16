@@ -63,3 +63,17 @@ it("waits for a fresh signal after inspection blocks a start", () => {
   update({ startSignal: 2 });
   expect(running).toHaveBeenCalledWith(true);
 });
+
+it("cancels a zero-valued animation request on stop", () => {
+  const request = vi.spyOn(window, "requestAnimationFrame").mockReturnValueOnce(0);
+  const cancel = vi.spyOn(window, "cancelAnimationFrame");
+  try {
+    const { update } = setup();
+    update({ startSignal: 1 });
+    space();
+    expect(cancel).toHaveBeenCalledWith(0);
+  } finally {
+    request.mockRestore();
+    cancel.mockRestore();
+  }
+});
