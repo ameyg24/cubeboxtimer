@@ -105,3 +105,15 @@ it("ignores auto-repeat while Space is held", () => {
   space();
   expect(complete).toHaveBeenCalledOnce();
 });
+
+it("freezes the displayed result between frames until the next start", () => {
+  const { update } = setup();
+  const value = screen.getByRole("timer", { name: "Elapsed time in seconds" });
+  update({ startSignal: 1 });
+  advance(1001);
+  space();
+  advance(500);
+  expect(value).toHaveTextContent("1.00");
+  update({ startSignal: 2 });
+  expect(value).toHaveTextContent("0.00");
+});
