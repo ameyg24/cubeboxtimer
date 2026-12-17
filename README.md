@@ -5,6 +5,10 @@
 
 CubeBox is an offline-first speedcubing performance platform for recording solves, analyzing performance, and helping cubers improve through data-driven insights. It provides a WCA-style timer with inspection and penalties, session management, and rich statistics and charts, with optional cloud sync via Firebase.
 
+## C++20 rolling statistics
+
+CubeBox compiles its [rolling statistics engine](cpp/README.md) to WebAssembly for record-history replay. A fixed-size ring buffer and sorted array handle penalties, duplicate times and disqualifications. On 100,000 synthetic solves, the native engine reduced median 100-solve replay time from **72.5 ms to 6.5 ms** versus sorting each window. The WebAssembly implementation matched TypeScript across **399,837 complete windows**. [Reproduce the benchmarks and compare the AVL tree](cpp/README.md#reproduce).
+
 ## Features
 
 - **WCA-style timer** - start and stop with the spacebar or a tap, with a visual countdown.
@@ -25,7 +29,7 @@ CubeBox is an offline-first speedcubing performance platform for recording solve
 ## Tech Stack
 
 - **Frontend:** React 19 + Vite
-- **Analytics:** framework-free TypeScript module, unit-tested with Vitest
+- **Analytics:** C++20, WebAssembly, TypeScript and Web Workers
 - **Charts:** Chart.js
 - **Auth & persistence:** Firebase Authentication + Cloud Firestore
 - **Tooling:** ESLint, GitHub Actions CI
