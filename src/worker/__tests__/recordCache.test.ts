@@ -77,3 +77,15 @@ it("matches stable time ordering across session inserts, ties and timestamp edit
   grouped.push({ millis: 1, id: "tie", localCreatedAt: 1 });
   expect(cache.compute("A", grouped)).toEqual(full(grouped));
 });
+
+it("detects mutations without relying on object identity, unique timestamps or unique IDs", () => {
+  const cache = createRecordCache();
+  const rows = data().map(s => ({ ...s, id: "duplicate", localCreatedAt: 0 }));
+  cache.compute("A", rows);
+  rows[0].id = "corrected";
+  rows[12].millis = 1;
+  rows[12].penalty = null;
+  expect(cache.compute("A", rows)).toEqual(full(rows));
+  rows[12].penalty = "DNF";
+  expect(cache.compute("A", rows)).toEqual(full(rows));
+});
