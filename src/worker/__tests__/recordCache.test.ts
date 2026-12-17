@@ -1,0 +1,43 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { history } from "../../../scripts/rollingData";
+import { computeRecordHistory, toChronological } from "../../analytics/records";
+import type { TimedSolve } from "../../analytics/records";
+import * as wasm from "../../analytics/rollingWasm";
+import { createRecordCache } from "../recordCache";
+
+const data = (n = 360): TimedSolve[] =>
+  history(n).map((s, i) => ({ ...s, id: String(i), localCreatedAt: i }));
+const full = (solves: TimedSolve[]) => computeRecordHistory(toChronological(solves));
+
+afterEach(() => vi.restoreAllMocks());
+
+function observeUpdates() {
+  const create = wasm.createRollingKernel;
+  const pushed = vi.fn();
+  vi.spyOn(wasm, "createRollingKernel").mockImplementation(n => {
+    const kernel = create(n)!;
+    return {
+      reset: kernel.reset,
+      push(ms, penalty) {
+        pushed(n);
+        return kernel.push(ms, penalty);
+      },
+    };
+  });
+  return pushed;
+}
+
+it("reuses all four kernels even with fresh objects and changed review metadata", () => {
+  const rows = data();
+  const expected = full(rows);
+  const pushes = observeUpdates();
+  const cache = createRecordCache();
+  cache.compute("A", rows.slice(0, -1));
+  pushes.mockClear();
+  const fresh = rows.map(s => ({ ...s, reviewed: true }));
+  expect(cache.compute("A", fresh)).toEqual(expected);
+  expect(pushes.mock.calls.flat()).toEqual([5, 12, 50, 100]);
+  pushes.mockClear();
+  expect(cache.compute("A", structuredClone(rows))).toEqual(expected);
+  expect(pushes).not.toHaveBeenCalled();
+});
