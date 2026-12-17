@@ -99,3 +99,12 @@ it("discards partial updates before falling back on a fractional import", () => 
   rows[350].millis = 15000;
   expect(cache.compute("A", rows)).toEqual(full(rows));
 });
+
+it("can shrink below the streaming threshold and grow again", () => {
+  const cache = createRecordCache();
+  const rows = data();
+  for (const size of [255, 256, 257, 100, 0, 260]) {
+    const sample = rows.slice(0, size);
+    expect(cache.compute("A", sample)).toEqual(full(sample));
+  }
+});
