@@ -33,7 +33,11 @@
     "test": "vitest",
     "test:run": "vitest run",
     "typecheck": "tsc --noEmit",
-    "benchmark:models": "vite-node scripts/benchmark.js"
+    "benchmark:models": "vite-node scripts/benchmark.js",
+    "build:wasm": "sh cpp/build.sh",
+    "benchmark:rolling": "vite-node scripts/rollingBench.ts",
+    "test:cpp": "sh cpp/test.sh",
+    "benchmark:cpp": "sh cpp/bench.sh"
   },
   "dependencies": {
     "chart.js": "^4.5.0",
