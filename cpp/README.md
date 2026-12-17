@@ -33,6 +33,32 @@ The [Node benchmark](../scripts/rollingBench.ts) checks exact equality against T
 
 ## Boundary and failure modes
 
-The app dispatches 5, 12, 50 and 100 windows for histories of at least 256 solves to the [adapter](../src/analytics/rollingWasm.ts). This conservative threshold limits instance setup on short histories. Each replay gets fresh state, so edits and deletes cannot leave stale entries. The app still rebuilds history on changes. Each push within that replay updates the window incrementally.
+The app dispatches 5, 12, 50 and 100 windows for histories of at least 256 solves to the [adapter](../src/analytics/rollingWasm.ts). This conservative threshold limits instance setup on short histories. Standalone batch calculations use fresh windows. The worker retains four C++ windows across [incremental personal record updates](../docs/architecture/overview.md#personal-records-recordsts).
 
 The ABI accepts unsigned integer milliseconds and penalty codes 0 (clean), 1 (+2), 2 (DNF). A DNF sorts last as UINT32_MAX. Reserving 2,000 ms of headroom prevents overflow. Trim ceil(w/20) from each end and report DNF if any remain. Negative result codes distinguish warmup (-1), DNF (-2) and invalid input (-3). The adapter uses the original TypeScript implementation for unsupported inputs or unavailable Wasm compilation.
+
+## Incremental record benchmark
+
+Run `npm run benchmark:records` after `npm ci`. The [benchmark](../scripts/recordBench.ts)
+compares chronological sort plus full record replay with a warmed worker cache.
+Each round appends one synthetic solve, clones the entire input and passes
+the same newly cloned objects to both methods in alternating order. It checks
+the complete PB timeline and current records for exact equality each round.
+
+Apple M4, Node 24.13.0, three warmups and 21 measured appends per starting
+size. Median times in milliseconds for ordered histories follow.
+
+| Starting solves | Full replay | Cached update | Speedup | Separate input clone |
+|---:|---:|---:|---:|---:|
+| 1,000 | 0.462 | 0.029 | 15.79× | 0.305 |
+| 100,000 | 42.098 | 2.185 | 19.27× | 30.091 |
+| 1,000,000 | 455.403 | 24.633 | 18.49× | 364.699 |
+
+Ratios use unrounded times. Both compute columns exclude the clone. At 1M
+solves the clone alone took longer than the cached update. This measurement
+does not include UI, scheduling, persistence or a browser message round trip.
+
+A separate loop warms up with 10,000 solves, then times 100,000 pushes into
+the live record stream. p50/p95/p99 were 0.458/0.542/0.584 microseconds,
+including timer overhead. These timings cover four rolling windows and PB
+detection only. Prefix validation and snapshot copies occur outside this loop.
