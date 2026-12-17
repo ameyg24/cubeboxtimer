@@ -100,13 +100,24 @@ list once and reuses `rollingAverageOfN` (rather than a second averaging
 implementation) to find every point where a new best was set, for the single
 time and each aoN window.
 
-This is deliberately **not** cached in a separate store. The Dashboard's
-Records tab and the App-level PB celebration both call
-`computeRecordHistory` fresh off `allSolves` (via `useMemo`, so it only
-re-runs when solve data actually changes, not on every render). Deleting a
-solve or editing its penalty is reflected correctly on the very next
-recompute, because there's no separately-persisted snapshot that could drift
-out of sync with the real solve list.
+The worker keeps one volatile [record cache](../../src/worker/recordCache.ts)
+for an event with 256 or more supported solves. The full, versioned dataset
+remains authoritative. An ordered input needs one validation scan followed
+by an exact prefix comparison on ID, time, penalty and timestamp. Interleaved
+sessions first go through a stable chronological sort. A pure append feeds
+only the suffix into four live C++ windows and updates the single record.
+
+An edit, delete or backfill discards PBs starting at the first changed
+position. The worker reconstructs current marks from surviving PBs, seeds
+each window with at most its last n−1 solves (163 pushes total), then replays
+the suffix. Position-based checkpoints handle repeated IDs and timestamps.
+Switching events, removing an event or restarting the worker drops the state.
+Short histories, unsupported times and unavailable Wasm use full replay.
+
+The cache retains four fields per solve plus a position per PB, with no
+persistent storage. For N ordered solves and P record events a single append
+still costs O(N + P) for validation and the response copy. Only the rolling
+updates are independent of N. Dataset cloning is a separate O(N) cost.
 
 ### Competition performance prediction (`competitionPrediction.ts`)
 
