@@ -23,7 +23,7 @@ export const RECORD_TYPE_LABELS: Record<RecordType, string> = {
   ao100: "ao100",
 };
 
-const AVERAGE_WINDOWS: { type: Exclude<RecordType, "single">; n: number }[] = [
+export const AVERAGE_WINDOWS: readonly { type: Exclude<RecordType, "single">; n: number }[] = [
   { type: "ao5", n: 5 },
   { type: "ao12", n: 12 },
   { type: "ao50", n: 50 },
@@ -69,6 +69,21 @@ function emptyCurrentRecords(): CurrentRecords {
   return { single: null, ao5: null, ao12: null, ao50: null, ao100: null };
 }
 
+export function emptyHistory(): RecordHistoryResult {
+  return { currentRecords: emptyCurrentRecords(), history: [] };
+}
+
+/** Append a strict improvement to a caller-owned timeline. */
+export function recordIfFaster(
+  result: RecordHistoryResult, recordType: RecordType, valueMs: number, solve: TimedSolve
+): void {
+  const existing = result.currentRecords[recordType];
+  if (existing !== null && valueMs >= existing.valueMs) return;
+  const mark: RecordMark = { valueMs, solveId: solve.id, timestamp: timestampOf(solve) };
+  result.currentRecords[recordType] = mark;
+  result.history.push({ ...mark, recordType, previousValueMs: existing ? existing.valueMs : null });
+}
+
 /**
  * Walks a chronologically-ordered solve list once and detects every moment a
  * new personal record was set, for the single time and each WCA average
@@ -82,28 +97,18 @@ export function computeRecordHistory(solvesChronological: TimedSolve[]): RecordH
     AVERAGE_WINDOWS.map(({ type, n }) => [type, rollingAverageOfN(solves, n)])
   ) as Record<Exclude<RecordType, "single">, ReturnType<typeof rollingAverageOfN>>;
 
-  const currentRecords = emptyCurrentRecords();
-  const history: RecordEvent[] = [];
-
-  const consider = (recordType: RecordType, valueMs: number, solve: TimedSolve) => {
-    const existing = currentRecords[recordType];
-    if (existing !== null && valueMs >= existing.valueMs) return;
-    const mark: RecordMark = { valueMs, solveId: solve.id, timestamp: timestampOf(solve) };
-    currentRecords[recordType] = mark;
-    history.push({ ...mark, recordType, previousValueMs: existing ? existing.valueMs : null });
-  };
-
+  const result = emptyHistory();
   solves.forEach((solve, i) => {
     if (isValidSolve(solve)) {
-      consider("single", effectiveMillis(solve), solve);
+      recordIfFaster(result, "single", effectiveMillis(solve), solve);
     }
     for (const { type } of AVERAGE_WINDOWS) {
-      const result = rollingByType[type][i];
-      if (result.status === "ok") {
-        consider(type, result.valueMs, solve);
+      const average = rollingByType[type][i];
+      if (average.status === "ok") {
+        recordIfFaster(result, type, average.valueMs, solve);
       }
     }
   });
 
-  return { currentRecords, history };
+  return result;
 }
