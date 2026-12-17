@@ -1,11 +1,11 @@
 import { AVERAGE_WINDOWS, emptyHistory, recordIfFaster, RECORD_TYPES } from "./records";
 import type { RecordHistoryResult, TimedSolve } from "./records";
-import { createRollingKernel, penaltyCode } from "./rollingWasm";
+import { createRollingKernel, penaltyCode, type RollingKernel } from "./rollingWasm";
 import { effectiveMillis, isValidSolve } from "./time";
 
 /** One independent C++ window per record type. Callers validate millis before pushing. */
 export function createRecordStream() {
-  const windows: Array<(typeof AVERAGE_WINDOWS)[number] & { kernel: NonNullable<ReturnType<typeof createRollingKernel>> }> = [];
+  const windows: Array<(typeof AVERAGE_WINDOWS)[number] & { kernel: RollingKernel }> = [];
   for (const { type, n } of AVERAGE_WINDOWS) {
     const kernel = createRollingKernel(n);
     if (!kernel) return null;

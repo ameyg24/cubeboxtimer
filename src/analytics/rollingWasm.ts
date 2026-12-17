@@ -1,7 +1,7 @@
 import bytes from "./rollingBytes";
 import type { AverageResult, Solve } from "./types";
 
-interface Kernel {
+export interface RollingKernel {
   reset(width: number): number;
   push(millis: number, penalty: number): number;
 }
@@ -21,11 +21,11 @@ function compile() {
 }
 
 // Each stream owns mutable C++ state. Only immutable compiled code is shared.
-export function createRollingKernel(width: number): Kernel | null {
+export function createRollingKernel(width: number): RollingKernel | null {
   if (!Number.isInteger(width) || width < 3 || width > 100) return null;
   const compiled = compile();
   if (!compiled) return null;
-  const kernel = new WebAssembly.Instance(compiled).exports as unknown as Kernel;
+  const kernel = new WebAssembly.Instance(compiled).exports as unknown as RollingKernel;
   return kernel.reset(width) ? kernel : null;
 }
 
