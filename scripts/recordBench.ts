@@ -19,10 +19,13 @@ function compare(count: number) {
   const replay = (rows: TimedSolve[]) => computeRecordHistory(toChronological(rows));
   const update = (rows: TimedSolve[]) => cache.compute("3x3x3", rows);
   update(solves.slice(0, count));
-  const full: number[] = [], incremental: number[] = [];
+  const full: number[] = [], incremental: number[] = [], clone: number[] = [];
   for (let i = 0; i < 24; i++) {
     // New objects on every delivery. Exclude message transport from both paths.
-    const input = solves.slice(0, count + i + 1).map(s => ({ ...s }));
+    const rows = solves.slice(0, count + i + 1);
+    const start = now();
+    const input = structuredClone(rows);
+    if (i >= 3) clone.push(now() - start);
     const measure = (fn: typeof replay, samples: number[]): RecordHistoryResult => {
       const start = now();
       const result = fn(input);
@@ -35,7 +38,7 @@ function compare(count: number) {
     deepStrictEqual(a, b);
   }
   const before = median(full), after = median(incremental);
-  process.stdout.write(`${count} solves | median append (ms) full ${before.toFixed(3)}, incremental ${after.toFixed(3)}, ${(before/after).toFixed(2)}x\n`);
+  process.stdout.write(`${count} solves | median append (ms) full ${before.toFixed(3)}, incremental ${after.toFixed(3)}, ${(before/after).toFixed(2)}x | separate clone ${median(clone).toFixed(3)} ms\n`);
 }
 
 for (const size of [1000, 100000, 1000000]) compare(size);
