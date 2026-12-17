@@ -1,0 +1,20 @@
+import { expect, it } from "vitest";
+import { history } from "../../../scripts/rollingData";
+import { createRecordStream } from "../recordStream";
+import { computeRecordHistory } from "../records";
+
+const solves = history(320).map((s, i) => ({ ...s, id: String(i), localCreatedAt: i }));
+
+it("matches warmup and simultaneous records across the four window boundaries", () => {
+  const stream = createRecordStream()!;
+  // The reference stays below the Wasm dispatch threshold for this test.
+  const improving = solves.slice(0, 120).map((s, i) => ({
+    ...s, millis: 20000 - i, penalty: null,
+  }));
+  for (let i = 0; i < improving.length; i++) {
+    stream.push(improving[i]);
+    if ([0, 3, 4, 10, 11, 48, 49, 98, 99, 119].includes(i)) {
+      expect(stream.snapshot()).toEqual(computeRecordHistory(improving.slice(0, i + 1)));
+    }
+  }
+});
