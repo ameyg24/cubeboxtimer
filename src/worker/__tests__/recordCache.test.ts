@@ -63,3 +63,17 @@ it("removes deleted records and computes the next PB against surviving marks", (
   rows.push({ ...rows[269], millis: 29700, id: "replacement" });
   expect(cache.compute("A", rows)).toEqual(full(rows));
 });
+
+it("matches stable time ordering across session inserts, ties and timestamp edits", () => {
+  const cache = createRecordCache();
+  const rows = data();
+  const grouped = [...rows.slice(120), ...rows.slice(0, 120)];
+  const before = structuredClone(grouped);
+  expect(cache.compute("A", grouped)).toEqual(full(rows));
+  expect(grouped).toEqual(before);
+  grouped.splice(240, 0, { millis: 1, id: "new", localCreatedAt: 360 });
+  expect(cache.compute("A", grouped)).toEqual(full(grouped));
+  grouped[240].localCreatedAt = 1;
+  grouped.push({ millis: 1, id: "tie", localCreatedAt: 1 });
+  expect(cache.compute("A", grouped)).toEqual(full(grouped));
+});
