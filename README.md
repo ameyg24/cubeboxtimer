@@ -9,6 +9,11 @@ CubeBox is an offline-first speedcubing performance platform for recording solve
 
 CubeBox compiles its [rolling statistics engine](cpp/README.md) to WebAssembly for record-history replay. A fixed-size ring buffer and sorted array handle penalties, duplicate times and disqualifications. On 100,000 synthetic solves, the native engine reduced median 100-solve replay time from **72.5 ms to 6.5 ms** versus sorting each window. The WebAssembly implementation matched TypeScript across **399,837 complete windows**. [Reproduce the benchmarks and compare the AVL tree](cpp/README.md#reproduce).
 
+The worker now keeps four C++ windows alive between solves. In a synthetic
+100,000-solve history, median record computation after an append fell from
+**42.1 ms to 2.2 ms**. Copying the input took another 30.1 ms.
+[See measurements from 1K to 1M solves](cpp/README.md#incremental-record-benchmark).
+
 ## Features
 
 - **WCA-style timer** - start and stop with the spacebar or a tap, with a visual countdown.
@@ -97,6 +102,7 @@ The app is served at http://localhost:5173 (or the port shown in your terminal).
 | `npm run test:run` | Run the unit test suite (Vitest) |
 | `npm run typecheck` | Type-check the TypeScript sources (`tsc --noEmit`) |
 | `npm run lint` | Run ESLint |
+| `npm run benchmark:records` | Compare incremental record updates against full replay and measure cloning separately |
 | `npm run benchmark:models` | Walk-forward model benchmark on a committed sample dataset |
 
 ## ML Evaluation
