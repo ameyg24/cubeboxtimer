@@ -1,0 +1,49 @@
+import { describe, expect, it, vi } from "vitest";
+import { history } from "../../../scripts/rollingData";
+import { rollingAverageOfN, rollingReference } from "../averages";
+import { rollingWasm } from "../rollingWasm";
+
+describe("C++ rolling averages", () => {
+  it.each([5, 12, 50, 100])("matches every seeded ao%i result, including warmup", n => {
+    const solves = history(5000);
+    const expected = rollingReference(solves, n);
+    expect(rollingWasm(solves, n)).toEqual(expected);
+    expect(rollingAverageOfN(solves, n)).toEqual(expected);
+  });
+
+  it("evicts tied times and crosses the DNF threshold in both directions", () => {
+    const solves = [0, 0, 0, 1, 2, 2, 0, 0, 0, 0, 0].map(p => ({
+      millis: p === 1 ? 8000 : 10000,
+      penalty: p === 1 ? "+2" as const : p === 2 ? "DNF" as const : null,
+    }));
+    const results = rollingWasm(solves, 5);
+    expect(results).toEqual(rollingReference(solves, 5));
+    expect(results?.[5].status).toBe("dnf");
+    expect(results?.[9]).toEqual({ status: "ok", valueMs: 10000 });
+  });
+
+  it("keeps sums above 32 bits exact even at the highest supported +2", () => {
+    const solves = Array(500).fill({ millis: 0xffffffff - 2001, penalty: "+2" });
+    expect(rollingWasm(solves, 100)).toEqual(rollingReference(solves, 100));
+  });
+
+  it.each([-1, 0.25, 0xffffffff, NaN, Infinity])("falls back without coercing %s", millis => {
+    const solves = history(300);
+    solves[255] = { millis };
+    expect(rollingWasm(solves, 12)).toBeNull();
+    expect(rollingAverageOfN(solves, 12)).toEqual(rollingReference(solves, 12));
+  });
+
+  it("uses the reference path when Wasm compilation is unavailable", async () => {
+    vi.resetModules();
+    vi.stubGlobal("WebAssembly", undefined);
+    try {
+      const { rollingAverageOfN: replay } = await import("../averages");
+      const solves = history(300);
+      expect(replay(solves, 50)).toEqual(rollingReference(solves, 50));
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
+  });
+});
