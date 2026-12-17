@@ -37,7 +37,8 @@
     "build:wasm": "sh cpp/build.sh",
     "benchmark:rolling": "vite-node scripts/rollingBench.ts",
     "test:cpp": "sh cpp/test.sh",
-    "benchmark:cpp": "sh cpp/bench.sh"
+    "benchmark:cpp": "sh cpp/bench.sh",
+    "benchmark:records": "vite-node scripts/recordBench.ts"
   },
   "dependencies": {
     "chart.js": "^4.5.0",
