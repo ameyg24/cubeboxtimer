@@ -8,6 +8,18 @@ function sameRecordInput(a: TimedSolve, b: TimedSolve) {
     a.millis === b.millis && a.penalty === b.penalty;
 }
 
+// Session flattening may interleave timestamps. Already ordered inputs
+// can be read directly, avoiding an extra N-element array per append.
+function chronological(input: TimedSolve[]) {
+  let last = -Infinity;
+  for (const solve of input) {
+    const time = solve.localCreatedAt ?? 0;
+    if (!Number.isFinite(time) || time < last) return toChronological(input);
+    last = time;
+  }
+  return input;
+}
+
 // Keep a single event per worker. Full dataset replacement requires exact
 // comparison: neither a version increment nor the last ID proves an append.
 export function createRecordCache() {
@@ -22,7 +34,7 @@ export function createRecordCache() {
   }
 
   function compute(nextEvent: string, input: TimedSolve[]) {
-    const solves = toChronological(input);
+    const solves = chronological(input);
     if (event !== nextEvent || solves.length < 256) clear();
     if (solves.length < 256) return computeRecordHistory(solves);
     stream ??= createRecordStream();
