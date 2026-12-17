@@ -41,3 +41,15 @@ it("reuses all four kernels even with fresh objects and changed review metadata"
   expect(cache.compute("A", structuredClone(rows))).toEqual(expected);
   expect(pushes).not.toHaveBeenCalled();
 });
+
+it("reuses earlier PBs and seeds just the preceding n-1 solves per window", () => {
+  const rows = data();
+  const edit = rows.map((s, i) => i === 350 ? { ...s, penalty: "DNF" as const, millis: 1 } : s);
+  const expected = full(edit);
+  const pushes = observeUpdates();
+  const cache = createRecordCache();
+  cache.compute("A", rows);
+  pushes.mockClear();
+  expect(cache.compute("A", edit)).toEqual(expected);
+  expect(pushes).toHaveBeenCalledTimes(4 + 11 + 49 + 99 + 4 * 10);
+});
