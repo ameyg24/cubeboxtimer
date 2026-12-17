@@ -18,3 +18,16 @@ it("matches warmup and simultaneous records across the four window boundaries", 
     }
   }
 });
+
+it.each([0, 1, 4, 11, 49, 99, 100, 219])("replays a changed suffix from index %i", index => {
+  const stream = createRecordStream()!;
+  solves.forEach(s => stream.push(s));
+  const prefix = solves.slice(0, index);
+  stream.rewind(prefix);
+  expect(stream.snapshot()).toEqual(computeRecordHistory(prefix));
+  const suffix = solves.slice(index, index + 110).map((s, i) => ({
+    ...s, millis: 4000 - i, penalty: i % 19 === 0 ? "DNF" as const : null,
+  }));
+  suffix.forEach(s => stream.push(s));
+  expect(stream.snapshot()).toEqual(computeRecordHistory([...prefix, ...suffix]));
+});
