@@ -30,3 +30,18 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  rolling-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check native engines with AddressSanitizer and UBSan
+        run: npm run test:cpp
+      - name: Rebuild and verify the embedded WebAssembly module
+        run: |
+          python3 -m pip install --target "$RUNNER_TEMP/compiler" ziglang==0.14.1
+          ZIG="$RUNNER_TEMP/compiler/ziglang/zig" npm run build:wasm
+          git diff --exit-code -- src/analytics/rollingBytes.ts
