@@ -115,3 +115,21 @@ it("returns the reference result if a streaming window cannot be created", () =>
   vi.spyOn(wasm, "createRollingKernel").mockReturnValue(null);
   expect(createRecordCache().compute("A", rows)).toEqual(expected);
 });
+
+it("agrees with full replay after each mutation in a seeded mixed workload", () => {
+  const cache = createRecordCache();
+  const rows = data(350);
+  const incoming = data(120);
+  for (const [step, solve] of incoming.entries()) {
+    const index = solve.millis % rows.length;
+    const next = { ...solve, id: "new-" + step, localCreatedAt: 350 + step };
+    switch (step % 5) {
+      case 0: rows.push(next); break;
+      case 1: rows[index].penalty = step % 2 ? "DNF" : "+2"; break;
+      case 2: rows.splice(index, 1); break;
+      case 3: rows[index].localCreatedAt = step; break;
+      case 4: rows.splice(index, 0, { ...next, localCreatedAt: index }); break;
+    }
+    expect(cache.compute("A", rows), "step " + step).toEqual(full(rows));
+  }
+});
