@@ -31,3 +31,16 @@ it.each([0, 1, 4, 11, 49, 99, 100, 219])("replays a changed suffix from index %i
   suffix.forEach(s => stream.push(s));
   expect(stream.snapshot()).toEqual(computeRecordHistory([...prefix, ...suffix]));
 });
+
+it("isolates timeline events, current marks and earlier snapshots", () => {
+  const stream = createRecordStream()!;
+  solves.slice(0, 200).forEach(s => stream.push(s));
+  const old = stream.snapshot();
+  const changed = stream.snapshot();
+  changed.history[0].solveId = "mutated";
+  changed.currentRecords.single!.valueMs = -1;
+  expect(stream.snapshot()).toEqual(old);
+  stream.push({ id: "fast", millis: 1 });
+  expect(old).toEqual(computeRecordHistory(solves.slice(0, 200)));
+  expect(stream.snapshot().currentRecords.single?.valueMs).toBe(1);
+});
