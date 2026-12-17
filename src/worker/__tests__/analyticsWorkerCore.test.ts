@@ -6,6 +6,8 @@ import { computeDailyStats } from "../dashboardStats";
 import { PROTOCOL_VERSION, WORKER_NODES } from "../protocol";
 import type { WorkerNode } from "../protocol";
 import { createAnalyticsContext, computeSessionStats } from "../../analytics";
+import { history } from "../../../scripts/rollingData";
+import { computeRecordHistory, toChronological } from "../../analytics/records";
 import { buildSampleData, SAMPLE_EVENT } from "../../../scripts/benchmarkData";
 
 const NOW = Date.UTC(2026, 4, 1);
@@ -190,5 +192,29 @@ describe("worker module purity", () => {
       expect(code, file).not.toMatch(/Date\.now\(\)/);
       expect(code, file).not.toMatch(/\bindexedDB\b|\blocalStorage\b|\bdocument\.|\bwindow\./);
     }
+  });
+});
+
+describe("incremental record requests", () => {
+  it("handles event switches, skipped versions, repeated nodes and removed sessions", () => {
+    const core = createWorkerCore();
+    const a = history(300).map((s, i) => ({ ...s, id: String(i), localCreatedAt: i }));
+    const b = a.map(s => ({ ...s, millis: s.millis + 2000 }));
+    const request = (event: string, datasetVersion: number, rows: typeof a) => {
+      const reply = core.handle(computeMessage({
+        event, datasetVersion, nodes: ["recordHistory", "referencePoints", "recordHistory"],
+      }));
+      if (reply.type === "error") throw new Error(reply.error.message);
+      expect(reply.datasetVersion).toBe(datasetVersion);
+      expect(reply.results.referencePoints).toEqual([]);
+      expect(reply.results.recordHistory).toEqual(computeRecordHistory(toChronological(rows)));
+    };
+    core.handle(initMessage({ a, b }, [], 1));
+    request("a", 1, a);
+    request("b", 1, b);
+    core.handle(initMessage({ a }, [], 2));
+    core.handle(initMessage({ a: a.slice(10) }, [], 3));
+    request("a", 3, a.slice(10));
+    request("b", 3, []);
   });
 });
