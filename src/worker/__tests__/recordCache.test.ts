@@ -89,3 +89,13 @@ it("detects mutations without relying on object identity, unique timestamps or u
   rows[12].penalty = "DNF";
   expect(cache.compute("A", rows)).toEqual(full(rows));
 });
+
+it("discards partial updates before falling back on a fractional import", () => {
+  const cache = createRecordCache();
+  const rows = data();
+  cache.compute("A", rows.slice(0, 300));
+  rows[350] = { id: "import", millis: 0.25, localCreatedAt: 350 };
+  expect(cache.compute("A", rows)).toEqual(full(rows));
+  rows[350].millis = 15000;
+  expect(cache.compute("A", rows)).toEqual(full(rows));
+});
