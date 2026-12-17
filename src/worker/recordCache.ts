@@ -8,16 +8,19 @@ function sameRecordInput(a: TimedSolve, b: TimedSolve) {
     a.millis === b.millis && a.penalty === b.penalty;
 }
 
-// Session flattening may interleave timestamps. Already ordered inputs
-// can be read directly, avoiding an extra N-element array per append.
-function chronological(input: TimedSolve[]) {
+// Session flattening may interleave timestamps. Check order and integer
+// eligibility in a single pass before touching any mutable C++ state.
+function inspect(input: TimedSolve[]) {
   let last = -Infinity;
+  let ordered = true;
+  let supported = true;
   for (const solve of input) {
     const time = solve.localCreatedAt ?? 0;
-    if (!Number.isFinite(time) || time < last) return toChronological(input);
+    if (!Number.isFinite(time) || time < last) ordered = false;
+    if (!canStream(solve.millis)) supported = false;
     last = time;
   }
-  return input;
+  return { solves: ordered ? input : toChronological(input), supported };
 }
 
 // Keep a single event per worker. Full dataset replacement requires exact
@@ -34,9 +37,9 @@ export function createRecordCache() {
   }
 
   function compute(nextEvent: string, input: TimedSolve[]) {
-    const solves = chronological(input);
+    const { solves, supported } = inspect(input);
     if (event !== nextEvent) clear();
-    if (solves.length < 256 || solves.some(s => !canStream(s.millis))) {
+    if (solves.length < 256 || !supported) {
       clear();
       return computeRecordHistory(solves);
     }
