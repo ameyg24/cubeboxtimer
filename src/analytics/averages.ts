@@ -3,6 +3,7 @@
 // All values are computed in milliseconds. Consumers convert to seconds for
 // display. DNF solves are treated as the largest possible time for trimming.
 
+import { rollingWasm } from "./rollingWasm";
 import type { AverageResult, Solve } from "./types";
 import { effectiveMillis, isDNF, isValidSolve } from "./time";
 
@@ -92,6 +93,15 @@ export function worst(solves: Solve[]): AverageResult {
  */
 export function rollingAverageOfN(solves: Solve[], n: number): AverageResult[] {
   if (!Array.isArray(solves)) return [];
+  if (solves.length >= 256 && [5, 12, 50, 100].includes(n)) {
+    const results = rollingWasm(solves, n);
+    if (results) return results;
+  }
+  return rollingReference(solves, n);
+}
+
+// Keep the sort-based implementation independent for differential testing.
+export function rollingReference(solves: Solve[], n: number): AverageResult[] {
   return solves.map((_, i) =>
     i + 1 < n ? INSUFFICIENT : averageOfN(solves.slice(i + 1 - n, i + 1), n)
   );
