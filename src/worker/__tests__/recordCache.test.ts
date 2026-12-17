@@ -53,3 +53,13 @@ it("reuses earlier PBs and seeds just the preceding n-1 solves per window", () =
   expect(cache.compute("A", edit)).toEqual(expected);
   expect(pushes).toHaveBeenCalledTimes(4 + 11 + 49 + 99 + 4 * 10);
 });
+
+it("removes deleted records and computes the next PB against surviving marks", () => {
+  const cache = createRecordCache();
+  const rows = data().map((s, i) => ({ ...s, penalty: null, millis: 30000 - i }));
+  cache.compute("A", rows);
+  rows.length = 270;
+  expect(cache.compute("A", rows)).toEqual(full(rows));
+  rows.push({ ...rows[269], millis: 29700, id: "replacement" });
+  expect(cache.compute("A", rows)).toEqual(full(rows));
+});
