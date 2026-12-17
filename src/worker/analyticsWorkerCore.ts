@@ -95,6 +95,7 @@ export function createWorkerCore(): WorkerCore {
 
       if (message.type === "initialize") {
         dataset = { solvesByEvent: message.solvesByEvent, competitions: message.competitions };
+        records.prune(message.solvesByEvent);
         datasetVersion = message.datasetVersion;
         return {
           protocolVersion: PROTOCOL_VERSION,

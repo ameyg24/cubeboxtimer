@@ -51,5 +51,10 @@ export function createRecordCache() {
     return stream.snapshot();
   }
 
-  return { compute, clear };
+  // Release a removed event even if the next request asks only for other nodes.
+  function prune(groups: Record<string, unknown[]>) {
+    if (event !== undefined && !groups[event]?.length) clear();
+  }
+
+  return { compute, clear, prune };
 }
