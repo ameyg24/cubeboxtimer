@@ -108,3 +108,10 @@ it("can shrink below the streaming threshold and grow again", () => {
     expect(cache.compute("A", sample)).toEqual(full(sample));
   }
 });
+
+it("returns the reference result if a streaming window cannot be created", () => {
+  const rows = data();
+  const expected = full(rows);
+  vi.spyOn(wasm, "createRollingKernel").mockReturnValue(null);
+  expect(createRecordCache().compute("A", rows)).toEqual(expected);
+});
