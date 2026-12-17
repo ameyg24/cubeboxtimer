@@ -35,8 +35,11 @@ export function createRecordCache() {
 
   function compute(nextEvent: string, input: TimedSolve[]) {
     const solves = chronological(input);
-    if (event !== nextEvent || solves.length < 256) clear();
-    if (solves.length < 256) return computeRecordHistory(solves);
+    if (event !== nextEvent) clear();
+    if (solves.length < 256 || solves.some(s => !canStream(s.millis))) {
+      clear();
+      return computeRecordHistory(solves);
+    }
     stream ??= createRecordStream();
     if (!stream) return computeRecordHistory(solves);
     event = nextEvent;
@@ -51,10 +54,6 @@ export function createRecordCache() {
 
     for (let i = start; i < solves.length; i++) {
       const { id, millis, penalty, localCreatedAt } = solves[i];
-      if (!canStream(millis)) {
-        clear();
-        return computeRecordHistory(solves);
-      }
       // Own only the fields that affect records, never the full storage objects.
       const solve = { id, millis, penalty, localCreatedAt };
       stream.push(solve);
