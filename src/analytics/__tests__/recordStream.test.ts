@@ -44,3 +44,14 @@ it("isolates timeline events, current marks and earlier snapshots", () => {
   expect(old).toEqual(computeRecordHistory(solves.slice(0, 200)));
   expect(stream.snapshot().currentRecords.single?.valueMs).toBe(1);
 });
+
+it("keeps interleaved streams independent", () => {
+  const a = createRecordStream()!, b = createRecordStream()!;
+  const disqualified = solves.map(s => ({ ...s, penalty: "DNF" as const }));
+  solves.forEach((s, i) => {
+    a.push(s);
+    b.push(disqualified[i]);
+  });
+  expect(a.snapshot()).toEqual(computeRecordHistory(solves));
+  expect(b.snapshot()).toEqual(computeRecordHistory(disqualified));
+});
