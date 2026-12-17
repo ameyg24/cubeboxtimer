@@ -20,13 +20,18 @@ function compile() {
   return moduleCache;
 }
 
-// A replay owns its instance. Only immutable compiled code is shared.
-export function rollingWasm(solves: Solve[], width: number): AverageResult[] | null {
+// Each stream owns mutable C++ state. Only immutable compiled code is shared.
+export function createRollingKernel(width: number): Kernel | null {
   if (!Number.isInteger(width) || width < 3 || width > 100) return null;
   const compiled = compile();
   if (!compiled) return null;
   const kernel = new WebAssembly.Instance(compiled).exports as unknown as Kernel;
-  if (!kernel.reset(width)) return null;
+  return kernel.reset(width) ? kernel : null;
+}
+
+export function rollingWasm(solves: Solve[], width: number): AverageResult[] | null {
+  const kernel = createRollingKernel(width);
+  if (!kernel) return null;
   const results = new Array<AverageResult>(solves.length);
   for (let i = 0; i < solves.length; i++) {
     const { millis, penalty } = solves[i];
