@@ -12,11 +12,11 @@ import {
   serializeError,
 } from "./protocol";
 import type { ComputeMessage, WorkerDataset, WorkerMessage, WorkerNode } from "./protocol";
+import { createRecordCache } from "./recordCache";
 import { computeDailyStats } from "./dashboardStats";
 
 const CONTEXT_NODES = [
   "referencePoints",
-  "recordHistory",
   "prediction",
   "bestPrediction",
   "backtest",
@@ -35,7 +35,11 @@ function isContextNode(node: WorkerNode): node is ContextNode {
   return (CONTEXT_NODES as readonly string[]).includes(node);
 }
 
-function computeNodes(dataset: WorkerDataset, request: ComputeMessage) {
+function computeNodes(
+  dataset: WorkerDataset,
+  request: ComputeMessage,
+  records: ReturnType<typeof createRecordCache>
+) {
   // Persisted solves are an open record shape; at runtime they carry the
   // fields the analytics input types require (the hooks normalize them),
   // so this is the one narrowing point between storage and analytics.
@@ -48,7 +52,9 @@ function computeNodes(dataset: WorkerDataset, request: ComputeMessage) {
   });
   const results: Partial<Record<WorkerNode, unknown>> = {};
   for (const node of request.nodes) {
-    if (isContextNode(node)) {
+    if (node === "recordHistory") {
+      results.recordHistory ??= records.compute(request.event, solves);
+    } else if (isContextNode(node)) {
       results[node] = (ctx as unknown as Record<ContextNode, () => unknown>)[node]();
     } else if (node === "allTimeStats") {
       results[node] = computeSessionStats(solves);
@@ -66,6 +72,7 @@ export interface WorkerCore {
 export function createWorkerCore(): WorkerCore {
   let dataset: WorkerDataset | null = null;
   let datasetVersion = 0;
+  const records = createRecordCache();
 
   const error = (requestId: number, err: unknown): WorkerMessage => ({
     protocolVersion: PROTOCOL_VERSION,
@@ -107,9 +114,10 @@ export function createWorkerCore(): WorkerCore {
           type: "result",
           requestId: message.requestId,
           datasetVersion,
-          results: computeNodes(dataset, message),
+          results: computeNodes(dataset, message, records),
         };
       } catch (err) {
+        records.clear();
         return error(message.requestId, err);
       }
     },
