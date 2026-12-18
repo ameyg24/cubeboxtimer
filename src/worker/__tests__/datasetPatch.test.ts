@@ -59,3 +59,20 @@ it("caps inserted rows across all events without capping removal counts", () => 
   if (message.type !== "patch") throw new Error("expected deletion patch");
   expect(applyPatch(before, 1, message)).toEqual(empty);
 });
+
+it("replaces competition data independently of the solve groups", () => {
+  const initial = snapshot([a]);
+  const updated = {
+    ...initial, competitions: [{
+      id: "round", competitionName: "Open", date: "2026-01-01", event,
+      bestMs: 9000, averageMs: 12000, source: "manual",
+      wcaCompetitionId: null, wcaRoundId: null, roundLabel: null, wcaId: null,
+    }],
+  };
+  for (const [before, after] of [[initial, updated], [updated, initial]]) {
+    const message = datasetMessage(before, after, 2);
+    if (message.type !== "patch") throw new Error("expected patch");
+    expect(message.changes).toEqual([]);
+    expect(applyPatch(before, 1, structuredClone(message))).toEqual(after);
+  }
+});
