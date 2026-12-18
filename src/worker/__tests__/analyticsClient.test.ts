@@ -305,3 +305,26 @@ it("keeps the last published version and rows after a synchronous clone failure"
   const outcome = await client.compute(["recordHistory"], "3x3x3", 1);
   expect(outcome.results.recordHistory).toMatchObject({ currentRecords: { single: { solveId: "a" } } });
 });
+
+it("matches snapshot delivery through rolling history edits, session removal and backfill", async () => {
+  const { factory, sent } = createFakeWorkerFactory();
+  const fast = createAnalyticsClient({ createWorker: factory });
+  const reference = createAnalyticsClient();
+  const event = "3x3x3";
+  const initial = dataset(Array.from({ length: 600 }, (_, i) => String(i)));
+  const rows = initial.solvesByEvent[event];
+  const faster = { ...rows[100], millis: 500, id: "new", localCreatedAt: 2000 };
+  const edited = [...rows.slice(0, 300), faster, ...rows.slice(300)];
+  const withPenalty = edited.map(s => s === faster ? { ...s, penalty: "+2" } : s);
+  const remaining = withPenalty.slice(275);
+  for (const solves of [rows, edited, withPenalty, remaining, [rows[0], ...remaining]]) {
+    const input = { solvesByEvent: { [event]: solves }, competitions: [] };
+    fast.setDataset(input, immutable);
+    reference.setDataset(input);
+    const [actual, expected] = await Promise.all([fast, reference].map(client =>
+      client.compute(["recordHistory", "allTimeStats", "dailyStats"], event, 5000)
+    ));
+    expect(actual).toEqual(expected);
+  }
+  expect(sent.filter(m => m.type === "patch")).toHaveLength(4);
+});
