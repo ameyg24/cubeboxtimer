@@ -236,3 +236,21 @@ it("resynchronizes a silently dropped patch and retries the outstanding query on
   client.setDataset(dataset(["c"]), immutable);
   expect(sent[sent.length - 1].type).toBe("initialize");
 });
+
+it("resends one current snapshot for a rejected chain, ignoring stale query IDs", async () => {
+  const { factory, sent } = createFakeWorkerFactory();
+  const worker = factory();
+  const post = worker.postMessage;
+  worker.postMessage = m => post(m.type === "patch" ? { ...m, baseVersion: 99 } : m);
+  const client = createAnalyticsClient({ createWorker: () => worker });
+  client.setDataset(dataset(["a"]), immutable);
+  client.setDataset(dataset(["b"]), immutable);
+  client.setDataset(dataset(["c", "d"]), immutable);
+  const [stats, records] = await Promise.all([
+    client.compute(["allTimeStats"], "3x3x3", 1),
+    client.compute(["recordHistory"], "3x3x3", 1),
+  ]);
+  expect(stats).toMatchObject({ datasetVersion: 3, results: { allTimeStats: { count: 2 } } });
+  expect(records.results.recordHistory).toMatchObject({ currentRecords: { single: { solveId: "c" } } });
+  expect(sent.filter(m => m.type === "initialize")).toHaveLength(2);
+});
