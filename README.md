@@ -9,10 +9,12 @@ CubeBox is an offline-first speedcubing performance platform for recording solve
 
 CubeBox compiles its [rolling statistics engine](cpp/README.md) to WebAssembly for record-history replay. A fixed-size ring buffer and sorted array handle penalties, duplicate times and disqualifications. On 100,000 synthetic solves, the native engine reduced median 100-solve replay time from **72.5 ms to 6.5 ms** versus sorting each window. The WebAssembly implementation matched TypeScript across **399,837 complete windows**. [Reproduce the benchmarks and compare the AVL tree](cpp/README.md#reproduce).
 
-The worker now keeps four C++ windows alive between solves. In a synthetic
-100,000-solve history, median record computation after an append fell from
-**42.1 ms to 2.2 ms**. Copying the input took another 30.1 ms.
-[See measurements from 1K to 1M solves](cpp/README.md#incremental-record-benchmark).
+The worker keeps four C++ rolling windows alive and receives only changed
+solve ranges for routine updates. In a Node benchmark with 100,000 synthetic
+solves, one append took **1.46 ms** at the median for delivery and record
+computation, down from **43.30 ms** with full snapshots.
+[Compare delivery percentiles](docs/architecture/worker-delivery.md) or
+[isolate the record computation](cpp/README.md#incremental-record-benchmark).
 
 ## Features
 
@@ -102,6 +104,7 @@ The app is served at http://localhost:5173 (or the port shown in your terminal).
 | `npm run test:run` | Run the unit test suite (Vitest) |
 | `npm run typecheck` | Type-check the TypeScript sources (`tsc --noEmit`) |
 | `npm run lint` | Run ESLint |
+| `npm run benchmark:delivery` | Compare snapshot and patch delivery through two worker cores |
 | `npm run benchmark:records` | Compare incremental record updates against full replay and measure cloning separately |
 | `npm run benchmark:models` | Walk-forward model benchmark on a committed sample dataset |
 
