@@ -99,3 +99,13 @@ it("accepts a cloned patch only with consecutive positive safe versions", () => 
     expect(validateClientMessage({ ...patch, baseVersion, datasetVersion }).ok).toBe(false);
   }
 });
+
+it("rejects ambiguous patches before applying any changes", () => {
+  const change = patch.changes[0];
+  for (const changes of [null, [change, change], [null], [{ ...change, event: "" }],
+    [{ ...change, start: -1 }], [{ ...change, remove: 1.5 }], [{ ...change, start: Infinity }],
+    [{ ...change, insert: {} }], [{ ...change, insert: [null] }]]) {
+    expect(validateClientMessage({ ...patch, changes }).ok).toBe(false);
+  }
+  expect(validateClientMessage({ ...patch, competitions: {} }).ok).toBe(false);
+});
