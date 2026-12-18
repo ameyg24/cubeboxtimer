@@ -217,3 +217,22 @@ it("resolves queued queries against their matching dataset versions", async () =
     expect(outcome).toMatchObject({ datasetVersion: i + 1, results: { allTimeStats: { count: i + 1 } } });
   });
 });
+
+it("resynchronizes a silently dropped patch and retries the outstanding query once", async () => {
+  const { factory, sent } = createFakeWorkerFactory();
+  const worker = factory();
+  const post = worker.postMessage;
+  worker.postMessage = message => {
+    if (message.type !== "patch") post(message);
+  };
+  const client = createAnalyticsClient({ createWorker: () => worker });
+  client.setDataset(dataset(["a"]), immutable);
+  client.setDataset(dataset(["b"]), immutable);
+  const result = await client.compute(["recordHistory"], "3x3x3", 1);
+  expect(result).toMatchObject({
+    datasetVersion: 2, results: { recordHistory: { currentRecords: { single: { solveId: "b" } } } },
+  });
+  expect(sent.map(m => m.type)).toEqual(["initialize", "compute", "initialize", "compute"]);
+  client.setDataset(dataset(["c"]), immutable);
+  expect(sent[sent.length - 1].type).toBe("initialize");
+});
