@@ -268,3 +268,14 @@ it("rejects a persistent version mismatch instead of retrying indefinitely", asy
   await expect(client.compute(["recordHistory"], "3x3x3", 1)).rejects.toThrow(/version mismatch/);
   expect(sent.filter(m => m.type === "compute")).toHaveLength(2);
 });
+
+it("restores the latest complete state to a replacement worker", async () => {
+  const { factory, sent } = createFakeWorkerFactory({ crashOnCompute: 1 });
+  const client = createAnalyticsClient({ createWorker: factory });
+  client.setDataset(dataset(["a"]), immutable);
+  client.setDataset(dataset(["b", "c"]), immutable);
+  await expect(client.compute(["allTimeStats"], "3x3x3", 1)).rejects.toThrow(/worker failed/);
+  expect(sent.map(m => m.type)).toEqual(["initialize", "patch", "compute", "initialize"]);
+  expect(await client.compute(["allTimeStats"], "3x3x3", 1))
+    .toMatchObject({ datasetVersion: 2, results: { allTimeStats: { count: 2 } } });
+});
