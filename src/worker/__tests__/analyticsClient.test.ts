@@ -254,3 +254,17 @@ it("resends one current snapshot for a rejected chain, ignoring stale query IDs"
   expect(records.results.recordHistory).toMatchObject({ currentRecords: { single: { solveId: "c" } } });
   expect(sent.filter(m => m.type === "initialize")).toHaveLength(2);
 });
+
+it("rejects a persistent version mismatch instead of retrying indefinitely", async () => {
+  const { factory, sent } = createFakeWorkerFactory();
+  const worker = factory();
+  const post = worker.postMessage;
+  worker.postMessage = m => {
+    if (m.type === "compute" || m.datasetVersion === 1) post(m);
+  };
+  const client = createAnalyticsClient({ createWorker: () => worker });
+  client.setDataset(dataset(["a"]), immutable);
+  client.setDataset(dataset(["b"]), immutable);
+  await expect(client.compute(["recordHistory"], "3x3x3", 1)).rejects.toThrow(/version mismatch/);
+  expect(sent.filter(m => m.type === "compute")).toHaveLength(2);
+});
