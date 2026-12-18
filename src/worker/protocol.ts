@@ -47,6 +47,24 @@ export interface InitializeMessage {
   competitions: PersistedCompetition[];
 }
 
+/** Replace one contiguous range per affected event, against an exact base. */
+export interface SolveChange {
+  event: string;
+  start: number;
+  remove: number;
+  insert: PersistedSolve[];
+}
+
+export interface PatchMessage {
+  protocolVersion: typeof PROTOCOL_VERSION;
+  type: "patch";
+  baseVersion: number;
+  datasetVersion: number;
+  changes: SolveChange[];
+  /** Absent means unchanged. An empty array clears competitions. */
+  competitions?: PersistedCompetition[];
+}
+
 export interface ComputeMessage {
   protocolVersion: typeof PROTOCOL_VERSION;
   type: "compute";
