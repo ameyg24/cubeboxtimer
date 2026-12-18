@@ -218,3 +218,15 @@ describe("incremental record requests", () => {
     request("b", 3, []);
   });
 });
+
+it("rejects patches without the exact prior dataset", () => {
+  const worker = createWorkerCore();
+  const patch = { type: "patch", protocolVersion: PROTOCOL_VERSION, baseVersion: 1,
+    datasetVersion: 2, changes: [] };
+  expect(worker.handle(patch)).toMatchObject({ type: "error", datasetVersion: 0 });
+  worker.handle(initMessage({ [SAMPLE_EVENT]: [] }, []));
+  expect(worker.handle({ ...patch, baseVersion: 3, datasetVersion: 4 }))
+    .toMatchObject({ type: "error", datasetVersion: 1 });
+  expect(worker.handle(patch)).toMatchObject({ type: "result", datasetVersion: 2 });
+  expect(worker.handle(patch)).toMatchObject({ type: "error", datasetVersion: 2 });
+});
