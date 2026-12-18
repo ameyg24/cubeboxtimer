@@ -46,3 +46,16 @@ it("uses full snapshots for first sync, event addition, removal and renaming", (
   expect(datasetMessage(expanded, base, 3).type).toBe("initialize");
   expect(datasetMessage(base, renamed, 4).type).toBe("initialize");
 });
+
+it("caps inserted rows across all events without capping removal counts", () => {
+  const group = (n: number): WorkerDataset => ({
+    competitions: [], solvesByEvent: { a: Array(n).fill(a), b: Array(n).fill(b) },
+  });
+  expect(datasetMessage(group(0), group(512), 2).type).toBe("patch");
+  expect(datasetMessage(group(0), group(513), 2).type).toBe("initialize");
+  const before = group(10000);
+  const empty = group(0);
+  const message = datasetMessage(before, empty, 2);
+  if (message.type !== "patch") throw new Error("expected deletion patch");
+  expect(applyPatch(before, 1, message)).toEqual(empty);
+});
