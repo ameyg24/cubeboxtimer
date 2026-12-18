@@ -203,3 +203,17 @@ it("observes in-place modifications from non-React producers", async () => {
   const outcome = await client.compute(["recordHistory"], "3x3x3", 1);
   expect(outcome.results.recordHistory).toMatchObject({ currentRecords: { single: { valueMs: 1234 } } });
 });
+
+it("resolves queued queries against their matching dataset versions", async () => {
+  const { factory } = createFakeWorkerFactory();
+  const client = createAnalyticsClient({ createWorker: factory });
+  const pending = [];
+  for (let n = 1; n <= 8; n++) {
+    client.setDataset(dataset(Array.from({ length: n }, (_, i) => String(i))), immutable);
+    pending.push(client.compute(["allTimeStats"], "3x3x3", 1));
+  }
+  const outcomes = await Promise.all(pending);
+  outcomes.forEach((outcome, i) => {
+    expect(outcome).toMatchObject({ datasetVersion: i + 1, results: { allTimeStats: { count: i + 1 } } });
+  });
+});
