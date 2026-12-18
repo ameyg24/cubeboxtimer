@@ -10,6 +10,8 @@
 
 import { createAnalyticsContext, computeSessionStats } from "../analytics";
 import { computeDailyStats } from "../worker/dashboardStats";
+import { datasetMessage } from "../worker/datasetPatch";
+import type { WorkerDataset } from "../worker/protocol";
 import { createWorkerCore } from "../worker/analyticsWorkerCore";
 import { PROTOCOL_VERSION, WORKER_NODES } from "../worker/protocol";
 import type { WorkerMessage, WorkerNode } from "../worker/protocol";
@@ -73,7 +75,7 @@ export function firstDifference(
   return null;
 }
 
-// The production side under test: initialize-with-full-state then compute,
+// The production side under test: snapshot or range update then compute,
 // exactly as the app drives the worker. Messages cross a structuredClone
 // boundary in both directions, like a real Worker.
 export interface ProductionAnalytics {
@@ -83,13 +85,21 @@ export interface ProductionAnalytics {
 
 export function createProductionAnalytics(): ProductionAnalytics {
   const core = createWorkerCore();
+  let previous: WorkerDataset | null = null;
+  let previousVersion = 0;
   let requestId = 0;
   const send = (message: unknown): WorkerMessage =>
     structuredClone(core.handle(structuredClone(message)));
   return {
     initialize(state, datasetVersion) {
-      const { solvesByEvent, competitions } = flattenForAnalytics(state);
-      send({ protocolVersion: PROTOCOL_VERSION, type: "initialize", datasetVersion, solvesByEvent, competitions });
+      const dataset = flattenForAnalytics(state);
+      const base = previousVersion + 1 === datasetVersion ? previous : null;
+      const ack = send(datasetMessage(base, dataset, datasetVersion));
+      if (ack.type !== "result" || ack.datasetVersion !== datasetVersion) {
+        throw new Error(`production dataset update failed: ${JSON.stringify(ack)}`);
+      }
+      previous = dataset;
+      previousVersion = datasetVersion;
     },
     compute(event, now, datasetVersion) {
       const response = send({
