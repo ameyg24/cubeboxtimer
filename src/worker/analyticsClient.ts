@@ -108,13 +108,23 @@ export function createAnalyticsClient(
   function resync() {
     if (snapshotsOnly || !latestDataset) return;
     snapshotsOnly = true;
-    sendInitialize();
+    try {
+      sendInitialize();
+    } catch {
+      failAllPending("analytics snapshot recovery failed");
+      return;
+    }
     for (const [id, entry] of [...pending]) {
       if (entry.request.datasetVersion !== datasetVersion) continue;
       pending.delete(id);
       const request = { ...entry.request, requestId: nextRequestId++ };
       pending.set(request.requestId, { ...entry, request });
-      getWorker().postMessage(request);
+      try {
+        getWorker().postMessage(request);
+      } catch {
+        pending.delete(request.requestId);
+        entry.reject(new Error("analytics query recovery failed"));
+      }
     }
   }
 
@@ -232,7 +242,12 @@ export function createAnalyticsClient(
       };
       return new Promise((resolve, reject) => {
         pending.set(requestId, { request: message, resolve, reject });
-        getWorker().postMessage(message);
+        try {
+          getWorker().postMessage(message);
+        } catch (error) {
+          pending.delete(requestId);
+          reject(error);
+        }
       });
     },
 
