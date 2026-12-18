@@ -230,3 +230,21 @@ it("rejects patches without the exact prior dataset", () => {
   expect(worker.handle(patch)).toMatchObject({ type: "result", datasetVersion: 2 });
   expect(worker.handle(patch)).toMatchObject({ type: "error", datasetVersion: 2 });
 });
+
+it("does not partially publish a valid first range if another event fails", () => {
+  const worker = createWorkerCore();
+  worker.handle(initMessage({ [SAMPLE_EVENT]: [{ id: "a", millis: 10 }], other: [] }, []));
+  const query = computeMessage({ nodes: ["recordHistory"] });
+  const original = worker.handle(query);
+  for (const [event, start, remove] of [["other", 1, 0], ["other", 0, 1], ["__proto__", 0, 0]]) {
+    const response = worker.handle({
+      type: "patch", protocolVersion: PROTOCOL_VERSION, baseVersion: 1, datasetVersion: 2,
+      changes: [
+        { event: SAMPLE_EVENT, start: 0, remove: 1, insert: [] },
+        { event, start, remove, insert: [] },
+      ],
+    });
+    expect(response).toMatchObject({ type: "error", requestId: -1, datasetVersion: 1 });
+    expect(worker.handle(query)).toEqual(original);
+  }
+});
