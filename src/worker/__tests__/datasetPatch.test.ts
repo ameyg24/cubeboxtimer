@@ -76,3 +76,17 @@ it("replaces competition data independently of the solve groups", () => {
     expect(applyPatch(before, 1, structuredClone(message))).toEqual(after);
   }
 });
+
+it("round-trips every pair of short lists from a shared two-row pool", () => {
+  const lists = Array.from({ length: 31 }, (_, index) => {
+    const bits = (index + 1).toString(2).slice(1);
+    return snapshot([...bits].map(bit => bit === "1" ? a : b));
+  });
+  for (const before of lists) {
+    for (const after of lists) {
+      const message = datasetMessage(before, after, 2);
+      if (message.type !== "patch") throw new Error("expected patch");
+      expect(applyPatch(structuredClone(before), 1, structuredClone(message))).toEqual(after);
+    }
+  }
+});
