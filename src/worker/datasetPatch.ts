@@ -52,3 +52,18 @@ export function datasetMessage(
   if (before.competitions !== after.competitions) message.competitions = after.competitions;
   return message;
 }
+
+/** Apply atomically. Never mutate the input snapshot or spread a large insert into call arguments. */
+export function applyPatch(dataset: WorkerDataset, version: number, message: PatchMessage): WorkerDataset {
+  if (version !== message.baseVersion) throw new Error("patch base version mismatch");
+  const solvesByEvent = { ...dataset.solvesByEvent };
+  for (const { event, start, remove, insert } of message.changes) {
+    const rows = solvesByEvent[event];
+    if (!Object.prototype.hasOwnProperty.call(solvesByEvent, event) ||
+        !Array.isArray(rows) || start > rows.length || remove > rows.length - start) {
+      throw new Error("patch outside existing event range");
+    }
+    solvesByEvent[event] = rows.slice(0, start).concat(insert, rows.slice(start + remove));
+  }
+  return { solvesByEvent, competitions: message.competitions ?? dataset.competitions };
+}
