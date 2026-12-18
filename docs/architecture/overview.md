@@ -117,7 +117,7 @@ Short histories, unsupported times and unavailable Wasm use full replay.
 The cache retains four fields per solve plus a position per PB, with no
 persistent storage. For N ordered solves and P record events a single append
 still costs O(N + P) for validation and the response copy. Only the rolling
-updates are independent of N. Dataset cloning is a separate O(N) cost.
+updates are independent of N. Full snapshots also incur a separate O(N) clone cost.
 
 ### Competition performance prediction (`competitionPrediction.ts`)
 
@@ -474,37 +474,39 @@ they're really the same "manage past solves" concern:
 
 ## Analytics worker
 
-Measured reason: at the current 8K-solve workload, record history took
-~101 ms of main-thread time on every timer stop and the Coach tab's
-recommendation evaluation took ~7.6 s; at the realistic 25K target those
-grow to ~242 ms and ~19.8 s (linear scaling, measured with the committed
-deterministic dataset). Structured-clone transfer costs are ~13 ms for a
-full 25K-solve dataset and under 1 ms for results, so moving execution off
-the main thread removes the blocking without meaningful boundary overhead.
-This phase changes where analytics run, not how: the worker performs full
-recomputation per request with the unchanged pure functions. There is no
-incremental computation.
+The main thread owns React state, storage, Firestore, authentication,
+imports, the dataset version counter and the time supplied to analytics.
+The worker owns its input snapshot and an incremental record cache. Other
+analytics nodes use a fresh context per request. A source-scan test checks
+that the core avoids storage, Firebase, the DOM, logging and clock reads.
 
-Ownership: the main thread owns React state, StorageRepository/IndexedDB,
-migration, Firestore and the write queues, authentication, imports, the
-dataset version counter, and the `now` passed to analytics. The worker
-(`src/worker/analyticsWorker.ts`, logic in `analyticsWorkerCore.ts`) owns
-an in-memory copy of the analytics inputs and executes requested nodes
-through a fresh AnalyticsContext per request. It never touches storage,
-Firebase, the DOM, the logger, or a clock (enforced by a source-scan test).
+### Versioned updates
 
-Protocol (`src/worker/protocol.ts`, version 1): `initialize` replaces the
-worker's dataset wholesale after every durable change - full state
-replacement, because a full clone is cheap relative to the work removed
-(~13 ms at 25K solves). Operation-reducer equivalence with the hooks was
-later proven by the replay tests, but replacement remains the simpler
-transport and nothing measured argues for changing it. `compute` carries a monotonically
-increasing requestId, the datasetVersion it expects, the event, an explicit
-`now`, and the node names to compute; the worker answers with `result` or
-`error` (name + message only), both tagged with the datasetVersion they
-were computed from. Messages are ordered per worker, so computes sent after
-an initialize are always answered from the new dataset without an
-acknowledgement round trip.
+The [client](../../src/worker/analyticsClient.ts) sends an initial snapshot
+after hydration. The React hook opts into immutable updates. Edits must
+replace affected solve objects and their enclosing arrays, including edits
+to nested metadata. Other producers default to full snapshots.
+
+For consecutive immutable inputs, [datasetMessage](../../src/worker/datasetPatch.ts)
+finds the shared prefix and suffix by object identity for each event. It
+sends at most one contiguous replacement per event, which also handles a
+solve added in the middle of the flattened history. Duplicate IDs and
+timestamps do not affect detection. Changed competitions travel as a full
+list. Event key changes and updates exceeding 1,024 inserted rows use a
+full snapshot. This allocation cap bounds temporary slices on bulk imports.
+
+The worker checks the exact base version, unique events and valid ranges,
+then publishes all changes together. Unchanged events share existing arrays.
+A single append clones one solve across the boundary. Scanning identities
+and copying references in the affected array still cost O(N). The
+[delivery benchmark](worker-delivery.md) measures these costs together.
+
+FIFO delivery lets queries follow updates without waiting for an acknowledgement.
+The client checks the version on every response. After a rejected update or a
+version mismatch on the latest query it resends the authoritative snapshot,
+reissues pending current queries with fresh IDs and uses full snapshots
+for the rest of that client’s lifetime. A second mismatch rejects the query.
+Older responses cannot satisfy the reissued requests.
 
 Stale results: the consuming hook (`useWorkerAnalytics`) applies a result
 only when it is the newest request that hook issued and its datasetVersion
