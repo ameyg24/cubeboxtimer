@@ -193,3 +193,13 @@ it("requires consecutive immutable snapshots to enable compact messages", async 
   expect(sent[2]).not.toHaveProperty("solvesByEvent");
   await flush();
 });
+
+it("observes in-place modifications from non-React producers", async () => {
+  const client = createAnalyticsClient();
+  const input = dataset(["a"]);
+  client.setDataset(input);
+  input.solvesByEvent["3x3x3"][0].millis = 1234;
+  client.setDataset(input);
+  const outcome = await client.compute(["recordHistory"], "3x3x3", 1);
+  expect(outcome.results.recordHistory).toMatchObject({ currentRecords: { single: { valueMs: 1234 } } });
+});
