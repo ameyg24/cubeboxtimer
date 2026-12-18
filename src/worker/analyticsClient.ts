@@ -1,10 +1,8 @@
 // Main-thread side of the analytics worker boundary.
 //
 // Owns: worker lifecycle, the dataset version counter, request ids, and
-// the failure policy. Consumers push the full dataset after every mutation
-// (full state replacement: a 25K-solve clone measured ~13 ms, small next to
-// the hundreds of milliseconds the worker removes from the main thread)
-// and request computations tagged with the version they will be answered
+// the failure policy. Immutable producers can send changes between snapshots.
+// Consumers request computations tagged with the version they will be answered
 // from. Stale-response suppression happens in the consuming hook; this
 // client only guarantees that every result carries the datasetVersion it
 // was computed against.
@@ -16,6 +14,7 @@
 // message through structuredClone, so protocol guarantees hold in every
 // mode and behavior stays byte-identical (the core is pure).
 
+import { datasetMessage } from "./datasetPatch";
 import { logger } from "../logger.js";
 import { PROTOCOL_VERSION } from "./protocol";
 import type {
@@ -68,7 +67,8 @@ function createInlineWorker(): WorkerLike {
 }
 
 export interface AnalyticsClient {
-  setDataset(dataset: WorkerDataset): void;
+  /** Opt in only if both rows and collections are replaced on every edit. */
+  setDataset(dataset: WorkerDataset, options?: { immutable: boolean }): void;
   compute(nodes: WorkerNode[], event: string, now: number): Promise<ComputeOutcome>;
   getDatasetVersion(): number;
   subscribe(listener: () => void): () => void;
@@ -89,6 +89,7 @@ export function createAnalyticsClient(
 
   let datasetVersion = 0;
   let latestDataset: WorkerDataset | null = null;
+  let previousImmutable = false;
   let nextRequestId = 1;
   const pending = new Map<number, { resolve: (o: ComputeOutcome) => void; reject: (e: Error) => void }>();
   const listeners = new Set<() => void>();
@@ -162,23 +163,19 @@ export function createAnalyticsClient(
 
   function sendInitialize() {
     if (!latestDataset) return;
-    getWorker().postMessage({
-      protocolVersion: PROTOCOL_VERSION,
-      type: "initialize",
-      datasetVersion,
-      solvesByEvent: latestDataset.solvesByEvent,
-      competitions: latestDataset.competitions,
-    });
+    getWorker().postMessage(datasetMessage(null, latestDataset, datasetVersion));
   }
 
   return {
-    setDataset(dataset: WorkerDataset) {
+    setDataset(dataset, options) {
+      const immutable = options?.immutable === true;
+      const before = previousImmutable && immutable ? latestDataset : null;
+      // Commit the new version only after synchronous cloning succeeds.
+      // FIFO delivery places the update ahead of the next computation.
+      getWorker().postMessage(datasetMessage(before, dataset, datasetVersion + 1));
       latestDataset = dataset;
+      previousImmutable = immutable;
       datasetVersion += 1;
-      // Message order is FIFO per worker, so computes sent after this
-      // initialize are always answered from the new dataset; no explicit
-      // acknowledgement round trip is needed for correctness.
-      sendInitialize();
       notify();
     },
 
