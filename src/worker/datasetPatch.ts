@@ -63,7 +63,14 @@ export function applyPatch(dataset: WorkerDataset, version: number, message: Pat
         !Array.isArray(rows) || start > rows.length || remove > rows.length - start) {
       throw new Error("patch outside existing event range");
     }
-    solvesByEvent[event] = rows.slice(0, start).concat(insert, rows.slice(start + remove));
+    const end = start + remove;
+    if (start === rows.length) {
+      solvesByEvent[event] = rows.concat(insert);
+    } else if (end === rows.length && !insert.length) {
+      solvesByEvent[event] = rows.slice(0, start);
+    } else {
+      solvesByEvent[event] = rows.slice(0, start).concat(insert, rows.slice(end));
+    }
   }
   return { solvesByEvent, competitions: message.competitions ?? dataset.competitions };
 }
