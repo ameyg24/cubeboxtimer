@@ -1,6 +1,6 @@
 // The worker's message handler, kept free of the Worker global so it is
 // testable in plain Node and reusable as the client's in-process fallback.
-// Holds one dataset (replaced wholesale by each initialize message) and
+// Holds one versioned dataset updated by snapshots or range replacements and
 // computes requested nodes through a fresh AnalyticsContext per request.
 // No storage, no Firebase, no DOM, no logger, no clock: `now` always
 // arrives in the request, so identical requests produce identical results.
@@ -12,6 +12,7 @@ import {
   serializeError,
 } from "./protocol";
 import type { ComputeMessage, WorkerDataset, WorkerMessage, WorkerNode } from "./protocol";
+import { applyPatch } from "./datasetPatch";
 import { createRecordCache } from "./recordCache";
 import { computeDailyStats } from "./dashboardStats";
 
@@ -93,9 +94,18 @@ export function createWorkerCore(): WorkerCore {
       }
       const message = validation.message;
 
-      if (message.type === "initialize") {
-        dataset = { solvesByEvent: message.solvesByEvent, competitions: message.competitions };
-        records.prune(message.solvesByEvent);
+      if (message.type !== "compute") {
+        if (message.type === "patch") {
+          if (!dataset) return error(-1, new Error("patch received before initialize"));
+          try {
+            dataset = applyPatch(dataset, datasetVersion, message);
+          } catch (err) {
+            return error(-1, err);
+          }
+        } else {
+          dataset = { solvesByEvent: message.solvesByEvent, competitions: message.competitions };
+        }
+        records.prune(dataset.solvesByEvent);
         datasetVersion = message.datasetVersion;
         return {
           protocolVersion: PROTOCOL_VERSION,

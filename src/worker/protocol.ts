@@ -75,7 +75,7 @@ export interface ComputeMessage {
   nodes: WorkerNode[];
 }
 
-export type ClientMessage = InitializeMessage | ComputeMessage;
+export type ClientMessage = InitializeMessage | PatchMessage | ComputeMessage;
 
 export interface ResultMessage {
   protocolVersion: typeof PROTOCOL_VERSION;
@@ -101,6 +101,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isIndex(value: unknown): boolean {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
 export type ClientMessageValidation =
   | { ok: true; message: ClientMessage }
   | { ok: false; reason: string };
@@ -121,6 +125,27 @@ export function validateClientMessage(candidate: unknown): ClientMessageValidati
       return { ok: false, reason: "initialize requires a competitions array" };
     }
     return { ok: true, message: candidate as unknown as InitializeMessage };
+  }
+  if (candidate.type === "patch") {
+    const base = candidate.baseVersion;
+    if (typeof base !== "number" || !Number.isSafeInteger(base) || base < 1 ||
+        !Number.isSafeInteger(candidate.datasetVersion) || candidate.datasetVersion !== base + 1) {
+      return { ok: false, reason: "patch requires consecutive dataset versions" };
+    }
+    if (!Array.isArray(candidate.changes) ||
+        (candidate.competitions !== undefined && !Array.isArray(candidate.competitions))) {
+      return { ok: false, reason: "patch requires changes and optional competition rows" };
+    }
+    const events = new Set<string>();
+    for (const change of candidate.changes) {
+      if (!isPlainObject(change) || typeof change.event !== "string" || !change.event ||
+          events.has(change.event) || !isIndex(change.start) || !isIndex(change.remove) ||
+          !Array.isArray(change.insert) || !change.insert.every(isPlainObject)) {
+        return { ok: false, reason: "patch requires one valid range per affected event" };
+      }
+      events.add(change.event);
+    }
+    return { ok: true, message: candidate as unknown as PatchMessage };
   }
   if (candidate.type === "compute") {
     if (typeof candidate.requestId !== "number") {
