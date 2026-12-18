@@ -18,11 +18,10 @@ const solvesByEvent = (ids: string[]) => ({
 // the same asynchronous + structured-clone message discipline as a real
 // Worker, so these tests exercise the true protocol path.
 function createFakeWorkerFactory({ failOnCreate = 0, crashOnCompute = 0 } = {}) {
-  const created: number[] = [];
+  const sent: ClientMessage[] = [];
   let creations = 0;
   const factory = () => {
     creations += 1;
-    created.push(creations);
     if (creations <= failOnCreate) throw new Error("construction failed");
     const core = createWorkerCore();
     const instance = creations;
@@ -36,6 +35,7 @@ function createFakeWorkerFactory({ failOnCreate = 0, crashOnCompute = 0 } = {}) 
       },
       postMessage(message: ClientMessage) {
         const request = structuredClone(message);
+        sent.push(request);
         queueMicrotask(() => {
           if (workerLike.terminated) return;
           if (request.type === "compute" && instance <= crashOnCompute) {
@@ -49,7 +49,7 @@ function createFakeWorkerFactory({ failOnCreate = 0, crashOnCompute = 0 } = {}) 
     };
     return workerLike;
   };
-  return { factory, createdCount: () => creations };
+  return { factory, sent, createdCount: () => creations };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -172,4 +172,24 @@ describe("analyticsClient lifecycle", () => {
     const outcome = await client.compute(["recordHistory"], "3x3x3", 1);
     expect(outcome.datasetVersion).toBe(1);
   });
+});
+
+const immutable = { immutable: true };
+const dataset = (ids: string[]) => ({ solvesByEvent: solvesByEvent(ids), competitions: [] });
+
+it("requires consecutive immutable snapshots to enable compact messages", async () => {
+  const { factory, sent } = createFakeWorkerFactory();
+  const client = createAnalyticsClient({ createWorker: factory });
+  const first = dataset(["a"]);
+  const second = { ...first, solvesByEvent: { "3x3x3": [
+    ...first.solvesByEvent["3x3x3"], ...solvesByEvent(["b"])["3x3x3"],
+  ] } };
+  client.setDataset(first);
+  client.setDataset(first, immutable);
+  client.setDataset(second, immutable);
+  client.setDataset(first);
+  expect(sent.map(m => m.type)).toEqual(["initialize", "initialize", "patch", "initialize"]);
+  expect(sent[2]).toMatchObject({ changes: [{ start: 1, remove: 0, insert: [{ id: "b" }] }] });
+  expect(sent[2]).not.toHaveProperty("solvesByEvent");
+  await flush();
 });
