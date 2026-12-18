@@ -90,12 +90,32 @@ export function createAnalyticsClient(
   let datasetVersion = 0;
   let latestDataset: WorkerDataset | null = null;
   let previousImmutable = false;
+  let snapshotsOnly = false;
   let nextRequestId = 1;
-  const pending = new Map<number, { resolve: (o: ComputeOutcome) => void; reject: (e: Error) => void }>();
+  const pending = new Map<number, {
+    request: ComputeMessage;
+    resolve: (o: ComputeOutcome) => void;
+    reject: (e: Error) => void;
+  }>();
   const listeners = new Set<() => void>();
 
   function notify() {
     listeners.forEach((listener) => listener());
+  }
+
+  // A rejected patch invalidates later patches in the same FIFO. Recover
+  // once from the authoritative snapshot and ignore replies to old IDs.
+  function resync() {
+    if (snapshotsOnly || !latestDataset) return;
+    snapshotsOnly = true;
+    sendInitialize();
+    for (const [id, entry] of [...pending]) {
+      if (entry.request.datasetVersion !== datasetVersion) continue;
+      pending.delete(id);
+      const request = { ...entry.request, requestId: nextRequestId++ };
+      pending.set(request.requestId, { ...entry, request });
+      getWorker().postMessage(request);
+    }
   }
 
   function handleMessage(message: WorkerMessage) {
@@ -106,12 +126,22 @@ export function createAnalyticsClient(
     if (message.requestId === -1) {
       if (message.type === "error") {
         logger.warn("Analytics worker rejected a message.", { error: message.error });
+        resync();
       }
       return; // initialize acknowledgements need no routing
     }
     const entry = pending.get(message.requestId);
     if (!entry) return; // response to a request from a replaced worker
+    if (entry.request.datasetVersion === datasetVersion &&
+        message.datasetVersion !== datasetVersion && !snapshotsOnly) {
+      resync();
+      return;
+    }
     pending.delete(message.requestId);
+    if (entry.request.datasetVersion !== message.datasetVersion) {
+      entry.reject(new Error("analytics dataset version mismatch"));
+      return;
+    }
     if (message.type === "result") {
       entry.resolve({ datasetVersion: message.datasetVersion, results: message.results });
     } else {
@@ -176,7 +206,7 @@ export function createAnalyticsClient(
   return {
     setDataset(dataset, options) {
       const immutable = options?.immutable === true;
-      const before = previousImmutable && immutable ? latestDataset : null;
+      const before = !snapshotsOnly && previousImmutable && immutable ? latestDataset : null;
       // Commit the new version only after synchronous cloning succeeds.
       // FIFO delivery places the update ahead of the next computation.
       getWorker().postMessage(datasetMessage(before, dataset, datasetVersion + 1));
@@ -201,7 +231,7 @@ export function createAnalyticsClient(
         nodes,
       };
       return new Promise((resolve, reject) => {
-        pending.set(requestId, { resolve, reject });
+        pending.set(requestId, { request: message, resolve, reject });
         getWorker().postMessage(message);
       });
     },
