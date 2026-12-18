@@ -86,3 +86,16 @@ describe("serializeError", () => {
     expect(serializeError("plain string")).toEqual({ name: "Error", message: "plain string" });
   });
 });
+
+const patch = {
+  type: "patch", protocolVersion: PROTOCOL_VERSION, baseVersion: 1, datasetVersion: 2,
+  changes: [{ event: "3x3x3", start: 0, remove: 1, insert: [] }],
+};
+
+it("accepts a cloned patch only with consecutive positive safe versions", () => {
+  expect(validateClientMessage(structuredClone(patch))).toEqual({ ok: true, message: patch });
+  for (const [baseVersion, datasetVersion] of [[0, 1], [1, 1], [1, 3], [1.5, 2.5],
+    [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER + 1]]) {
+    expect(validateClientMessage({ ...patch, baseVersion, datasetVersion }).ok).toBe(false);
+  }
+});
