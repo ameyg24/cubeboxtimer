@@ -36,3 +36,13 @@ it("compares row identities even when IDs and times coincide", () => {
   expect(applyPatch(before, 4, structuredClone(message))).toEqual(after);
   expect(before.solvesByEvent[event]).toEqual([a, a, a]);
 });
+
+it("uses full snapshots for first sync, event addition, removal and renaming", () => {
+  const base = snapshot([a]);
+  const expanded = { ...base, solvesByEvent: { ...base.solvesByEvent, other: [] } };
+  const renamed = { ...base, solvesByEvent: { other: [b] } };
+  expect(datasetMessage(null, base, 1).type).toBe("initialize");
+  expect(datasetMessage(base, expanded, 2).type).toBe("initialize");
+  expect(datasetMessage(expanded, base, 3).type).toBe("initialize");
+  expect(datasetMessage(base, renamed, 4).type).toBe("initialize");
+});
