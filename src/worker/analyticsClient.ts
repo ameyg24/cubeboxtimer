@@ -155,9 +155,16 @@ export function createAnalyticsClient(
     } else {
       worker = createInlineWorker();
     }
-    worker.onmessage = (event) => handleMessage(event.data);
-    worker.onerror = (event) => handleWorkerFailure("error", event);
-    worker.onmessageerror = (event) => handleWorkerFailure("messageerror", event);
+    const active = worker;
+    active.onmessage = (event) => {
+      if (worker === active) handleMessage(event.data);
+    };
+    active.onerror = (event) => {
+      if (worker === active) handleWorkerFailure("error", event);
+    };
+    active.onmessageerror = (event) => {
+      if (worker === active) handleWorkerFailure("messageerror", event);
+    };
     return worker;
   }
 
