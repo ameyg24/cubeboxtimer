@@ -21,3 +21,8 @@ it("sends just the appended solve, ignoring a fresh array of unchanged rows", ()
   expect(message).not.toHaveProperty("competitions");
   expect(changedRange(event, [a, b], [a, b])).toBeNull();
 });
+
+it("preserves an untouched suffix on middle insertions and deletions", () => {
+  expect(changedRange(event, [a, c], [a, b, c])).toEqual({ event, start: 1, remove: 0, insert: [b] });
+  expect(changedRange(event, [a, b, c], [a, c])).toEqual({ event, start: 1, remove: 1, insert: [] });
+});
