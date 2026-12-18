@@ -26,3 +26,13 @@ it("preserves an untouched suffix on middle insertions and deletions", () => {
   expect(changedRange(event, [a, c], [a, b, c])).toEqual({ event, start: 1, remove: 0, insert: [b] });
   expect(changedRange(event, [a, b, c], [a, c])).toEqual({ event, start: 1, remove: 1, insert: [] });
 });
+
+it("compares row identities even when IDs and times coincide", () => {
+  const edited = { ...a, tags: ["pll"], notes: { phase: "recognition" } };
+  const before = snapshot([a, a, a]), after = snapshot([a, edited, a]);
+  const message = datasetMessage(before, after, 5);
+  if (message.type !== "patch") throw new Error("expected patch");
+  expect(message.changes).toEqual([{ event, start: 1, remove: 1, insert: [edited] }]);
+  expect(applyPatch(before, 4, structuredClone(message))).toEqual(after);
+  expect(before.solvesByEvent[event]).toEqual([a, a, a]);
+});
