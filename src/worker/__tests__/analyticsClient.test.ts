@@ -293,3 +293,15 @@ it("ignores error callbacks from a terminated worker", async () => {
   expect(replacement.terminated).toBe(false);
   expect((await client.compute(["recordHistory"], "3x3x3", 1)).datasetVersion).toBe(1);
 });
+
+it("keeps the last published version and rows after a synchronous clone failure", async () => {
+  const { factory } = createFakeWorkerFactory();
+  const client = createAnalyticsClient({ createWorker: factory });
+  client.setDataset(dataset(["a"]), immutable);
+  const bad = dataset(["b"]);
+  Object.assign(bad.solvesByEvent["3x3x3"][0], { invalid: () => null });
+  expect(() => client.setDataset(bad, immutable)).toThrow();
+  expect(client.getDatasetVersion()).toBe(1);
+  const outcome = await client.compute(["recordHistory"], "3x3x3", 1);
+  expect(outcome.results.recordHistory).toMatchObject({ currentRecords: { single: { solveId: "a" } } });
+});
