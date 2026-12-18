@@ -279,3 +279,17 @@ it("restores the latest complete state to a replacement worker", async () => {
   expect(await client.compute(["allTimeStats"], "3x3x3", 1))
     .toMatchObject({ datasetVersion: 2, results: { allTimeStats: { count: 2 } } });
 });
+
+it("ignores error callbacks from a terminated worker", async () => {
+  const { factory } = createFakeWorkerFactory();
+  const old = factory();
+  const replacement = factory();
+  const createWorker = vi.fn().mockReturnValueOnce(old).mockReturnValue(replacement);
+  const client = createAnalyticsClient({ createWorker });
+  client.setDataset(dataset(["a"]), immutable);
+  old.onerror?.("crash");
+  old.onmessageerror?.("late failure");
+  expect(client.getMode()).toBe("worker");
+  expect(replacement.terminated).toBe(false);
+  expect((await client.compute(["recordHistory"], "3x3x3", 1)).datasetVersion).toBe(1);
+});
