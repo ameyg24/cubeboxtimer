@@ -4,8 +4,8 @@ import type { InitializeMessage, PatchMessage, SolveChange, SolvesByEvent, Worke
 // The hook creates new flat arrays but preserves unchanged React row objects.
 // Match positions, including ties and duplicates. IDs alone cannot detect edits.
 export function changedRange(
-  event: string, before: SolvesByEvent[string], after: SolvesByEvent[string]
-): SolveChange | null {
+  event: string, before: SolvesByEvent[string], after: SolvesByEvent[string], budget = Infinity
+): SolveChange | null | undefined {
   if (before === after) return null;
   const common = Math.min(before.length, after.length);
   let start = 0;
@@ -17,6 +17,8 @@ export function changedRange(
     end--;
     nextEnd--;
   }
+  // Avoid slicing a bulk import just to decide to send a full snapshot.
+  if (nextEnd - start > budget) return undefined;
   return { event, start, remove: end - start, insert: after.slice(start, nextEnd) };
 }
 
@@ -33,10 +35,15 @@ export function datasetMessage(
   const names = Object.keys(after.solvesByEvent);
   if (names.length !== Object.keys(before.solvesByEvent).length) return full;
   const changes: SolveChange[] = [];
+  let budget = 1024;
   for (const event of names) {
     if (!Object.prototype.hasOwnProperty.call(before.solvesByEvent, event)) return full;
-    const change = changedRange(event, before.solvesByEvent[event], after.solvesByEvent[event]);
-    if (change) changes.push(change);
+    const change = changedRange(event, before.solvesByEvent[event], after.solvesByEvent[event], budget);
+    if (change === undefined) return full;
+    if (change) {
+      changes.push(change);
+      budget -= change.insert.length;
+    }
   }
   const message: PatchMessage = {
     protocolVersion: PROTOCOL_VERSION, type: "patch",
