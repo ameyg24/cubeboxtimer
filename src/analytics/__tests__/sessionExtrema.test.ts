@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { history } from "../../../scripts/rollingData";
 import { bestAverageOfN, worstAverageOfN } from "../averages";
 import { sessionExtremaWasm } from "../rollingWasm";
+import { computeSessionStats } from "../sessionStats";
 import type { Solve } from "../types";
 
 function reference(solves: Solve[]) {
@@ -45,4 +46,12 @@ it("keeps unsigned times, +2 ties and long DNF runs in the correct order", () =>
     penalty: i % 81 < 15 ? "DNF" : i % 3 === 0 ? "+2" : null,
   }));
   expect(sessionExtremaWasm(solves)).toEqual(reference(solves));
+});
+
+it.each([0.5, -1, 0xffffffff, Infinity, NaN])("rejects a late %s without truncating history", millis => {
+  const solves = history(300);
+  solves[280] = { millis };
+  for (let i = 281; i < solves.length; ++i) solves[i] = { millis: 1 };
+  expect(sessionExtremaWasm(solves)).toBeNull();
+  expect(computeSessionStats(solves)).toMatchObject(reference(solves));
 });
