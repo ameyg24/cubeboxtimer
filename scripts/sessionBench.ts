@@ -1,6 +1,7 @@
 import { deepStrictEqual } from "node:assert";
 import { performance } from "node:perf_hooks";
 import { computeSessionStats } from "../src/analytics/sessionStats";
+import bytes from "../src/analytics/rollingBytes";
 import { sessionExtremaWasm } from "../src/analytics/rollingWasm";
 import { computeDailyStats } from "../src/worker/dashboardStats";
 import { history } from "./rollingData";
@@ -10,6 +11,16 @@ if (!root) throw new Error("Run npm run benchmark:session");
 const previous: typeof import("../src/analytics/sessionStats") = await import(`${root}/analytics/sessionStats.ts`);
 const averages: typeof import("../src/analytics/averages") = await import(`${root}/analytics/averages.ts`);
 const worker: typeof import("../src/worker/dashboardStats") = await import(`${root}/worker/dashboardStats.ts`);
+
+function footprint(text: string) {
+  const code = Uint8Array.from(atob(text), c => c.charCodeAt(0));
+  const instance = new WebAssembly.Instance(new WebAssembly.Module(code));
+  const memory = instance.exports.memory as WebAssembly.Memory;
+  return `${code.byteLength}/${memory.buffer.byteLength}`;
+}
+
+const oldBytes = (await import(`${root}/analytics/rollingBytes.ts`)).default;
+process.stdout.write(`module/initial linear bytes: old ${footprint(oldBytes)}, new ${footprint(bytes)}\n`);
 
 function percentiles(samples: number[]) {
   samples.sort((a, b) => a - b);
