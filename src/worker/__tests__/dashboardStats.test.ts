@@ -1,0 +1,26 @@
+import { expect, it } from "vitest";
+import { history } from "../../../scripts/rollingData";
+import { computeSessionStats } from "../../analytics/sessionStats";
+import type { Solve } from "../../analytics/types";
+import { computeDailyStats, toDisplay } from "../dashboardStats";
+
+const today = new Date(2026, 0, 1, 12).getTime();
+const yesterday = new Date(2025, 11, 31, 12).getTime();
+function row(solve: Solve, localCreatedAt?: number) {
+  return { ...solve, localCreatedAt, id: "import", cubeDimension: "3x3x3" };
+}
+
+it("agrees with full session analytics for interleaved local days", () => {
+  const a = history(1000);
+  const b = history(1000).reverse();
+  const solves = a.flatMap((solve, i) => [row(b[i], yesterday), row(solve, today)]);
+  const actual = computeDailyStats(solves, today);
+  expect(actual.map(r => r.day)).toEqual(["2026-01-01", "2025-12-31"]);
+  for (const [i, input] of [a, b].entries()) {
+    const stats = computeSessionStats(input);
+    expect(actual[i]).toMatchObject({
+      count: stats.count, best: toDisplay(stats.best), mean: toDisplay(stats.mean),
+      dnfCount: stats.dnfCount, ao5: toDisplay(stats.ao5),
+    });
+  }
+});
