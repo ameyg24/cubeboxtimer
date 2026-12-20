@@ -37,3 +37,12 @@ it("discards prior extrema when the next session has only DNF windows", () => {
     expect(sessionExtremaWasm(solves)).toEqual(reference(solves));
   }
 });
+
+it("keeps unsigned times, +2 ties and long DNF runs in the correct order", () => {
+  const values = [0, 2000, 0x80000000, 0xffffffff - 2001, 0x7fffffff];
+  const solves: Solve[] = Array.from({ length: 1024 }, (_, i) => ({
+    millis: values[i % values.length],
+    penalty: i % 81 < 15 ? "DNF" : i % 3 === 0 ? "+2" : null,
+  }));
+  expect(sessionExtremaWasm(solves)).toEqual(reference(solves));
+});
