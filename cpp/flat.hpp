@@ -2,8 +2,10 @@
 
 namespace cubebox {
 // Contiguous alternative for short windows. Equal keys are interchangeable.
-class Flat {
-    unsigned ring[100]{}, sorted[100]{};
+template<unsigned Capacity>
+class FlatWindow {
+    static_assert(Capacity >= 3 && Capacity <= 65535);
+    unsigned ring[Capacity]{}, sorted[Capacity]{};
     unsigned width{}, slot{}, size{};
 
     unsigned lower(unsigned value) const {
@@ -19,7 +21,7 @@ class Flat {
 public:
     bool reset(unsigned n) {
         slot = size = 0;
-        width = n >= 3 && n <= 100 ? n : 0;
+        width = n >= 3 && n <= Capacity ? n : 0;
         return width != 0;
     }
 
@@ -44,4 +46,6 @@ public:
         return double(sum) / (width - 2 * trim);
     }
 };
+
+using Flat = FlatWindow<100>;
 }
