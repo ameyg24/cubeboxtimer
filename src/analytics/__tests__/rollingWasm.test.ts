@@ -126,3 +126,10 @@ it("keeps rolling and session state independent without growing shared linear me
   expect(kernel.best12()).toBe(10000);
   expect(kernel.memory.buffer).toBe(buffer);
 });
+
+it("limits each worker kernel to a single 64 KiB page", () => {
+  const module = new WebAssembly.Module(Uint8Array.from(atob(bytes), c => c.charCodeAt(0)));
+  const memory = new WebAssembly.Instance(module).exports.memory as WebAssembly.Memory;
+  expect(memory.buffer.byteLength).toBe(65536);
+  expect(() => memory.grow(1)).toThrow(RangeError);
+});
