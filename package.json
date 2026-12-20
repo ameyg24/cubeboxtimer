@@ -40,7 +40,8 @@
     "benchmark:cpp": "sh cpp/bench.sh",
     "benchmark:records": "vite-node scripts/recordBench.ts",
     "benchmark:delivery": "vite-node scripts/deliveryBench.ts",
-    "profile:cpp": "sh cpp/profile.sh"
+    "profile:cpp": "sh cpp/profile.sh",
+    "benchmark:crossover": "sh cpp/crossover.sh"
   },
   "dependencies": {
     "chart.js": "^4.5.0",
