@@ -6,6 +6,10 @@
 #include <random>
 #include <vector>
 
+// Wide benchmark specializations must not enlarge the app's working set.
+static_assert(sizeof(cubebox::Flat) == 812);
+static_assert(sizeof(cubebox::Rolling) == 1624);
+
 template<class Window>
 void check() {
     Window stream;
