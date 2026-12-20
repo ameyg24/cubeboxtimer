@@ -1,4 +1,5 @@
 #include "fixture.hpp"
+#include "reference.hpp"
 #include "flat.hpp"
 #include "rolling.hpp"
 #include <algorithm>
@@ -25,6 +26,23 @@ double measure(const std::vector<Solve>& input, unsigned width, std::vector<doub
     return std::chrono::duration<double, std::nano>(Clock::now() - start).count() / updates;
 }
 
+// Spot-check both ends and interior checkpoints against full sorting.
+// This catches shared errors even if the two incremental kernels agree.
+void checkRanks(const std::vector<Solve>& input, unsigned width, const std::vector<double>& out) {
+    for (unsigned i : {0u, updates / 3, updates / 2, updates - 1}) {
+        std::vector<unsigned> keys;
+        keys.reserve(width);
+        for (unsigned j = i + 1; j <= i + width; ++j) {
+            const auto& s = input[j];
+            keys.push_back(s.penalty == 2 ? UINT32_MAX : s.ms + 2000 * s.penalty);
+        }
+        if (out[i] != reference(keys)) {
+            std::fprintf(stderr, "sort mismatch at width %u update %u\n", width, i);
+            std::abort();
+        }
+    }
+}
+
 void compare(const char* label, const std::vector<Solve>& input, unsigned width) {
     std::vector<double> a(updates), b(updates), flat, avl;
     for (unsigned round = 0; round < 14; ++round) {
@@ -43,6 +61,7 @@ void compare(const char* label, const std::vector<Solve>& input, unsigned width)
             std::fprintf(stderr, "%s width %u mismatch at %td\n", label, width, mismatch.first - a.begin());
             std::abort();
         }
+        if (round == 0) checkRanks(input, width, a);
         if (round >= 2) {
             flat.push_back(f);
             avl.push_back(t);

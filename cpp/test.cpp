@@ -1,6 +1,6 @@
 #include "rolling.hpp"
 #include "flat.hpp"
-#include <algorithm>
+#include "reference.hpp"
 #include <cassert>
 #include <cstdint>
 #include <random>
@@ -9,16 +9,6 @@
 // Wide benchmark specializations must not enlarge the app's working set.
 static_assert(sizeof(cubebox::Flat) == 812);
 static_assert(sizeof(cubebox::Rolling) == 1624);
-
-// Independent full-sort oracle. The input is one complete window.
-double reference(std::vector<unsigned> sorted) {
-    std::sort(sorted.begin(), sorted.end());
-    const auto trim = (sorted.size() + 19) / 20;
-    if (sorted[sorted.size() - trim - 1] == UINT32_MAX) return -2;
-    std::uint64_t sum = 0;
-    for (auto i = trim; i < sorted.size() - trim; ++i) sum += sorted[i];
-    return double(sum) / (sorted.size() - 2 * trim);
-}
 
 template<class Window>
 void check() {
