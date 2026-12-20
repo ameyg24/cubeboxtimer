@@ -6,6 +6,7 @@ import { computeDailyStats } from "../dashboardStats";
 import { PROTOCOL_VERSION, WORKER_NODES } from "../protocol";
 import type { WorkerNode } from "../protocol";
 import { createAnalyticsContext, computeSessionStats } from "../../analytics";
+import { bestAverageOfN, worstAverageOfN } from "../../analytics/averages";
 import { history } from "../../../scripts/rollingData";
 import { computeRecordHistory, toChronological } from "../../analytics/records";
 import { buildSampleData, SAMPLE_EVENT } from "../../../scripts/benchmarkData";
@@ -247,4 +248,44 @@ it("does not partially publish a valid first range if another event fails", () =
     expect(response).toMatchObject({ type: "error", requestId: -1, datasetVersion: 1 });
     expect(worker.handle(query)).toEqual(original);
   }
+});
+
+it("replays dashboard extrema across appends, penalty edits and deletion below the Wasm threshold", () => {
+  const worker = createWorkerCore();
+  const rows = history(256).map((solve, i) => ({
+    ...solve, id: String(i), localCreatedAt: NOW + i, cubeDimension: SAMPLE_EVENT,
+  }));
+  let version = 1;
+  worker.handle(initMessage({ [SAMPLE_EVENT]: rows.slice() }, [], version));
+  function check() {
+    const reply = worker.handle(computeMessage({
+      datasetVersion: version, nodes: ["recordHistory", "allTimeStats", "dailyStats"],
+    }));
+    if (reply.type === "error") throw new Error(reply.error.message);
+    expect(reply.results.allTimeStats).toMatchObject({
+      count: rows.length,
+      bestAo5: bestAverageOfN(rows, 5),
+      worstAo5: worstAverageOfN(rows, 5),
+      bestAo12: bestAverageOfN(rows, 12),
+    });
+    expect(reply.results.recordHistory).toEqual(computeRecordHistory(toChronological(rows)));
+    expect(reply.results.dailyStats).toEqual(computeDailyStats(rows, NOW));
+  }
+  function patch(start: number, remove: number, insert: typeof rows) {
+    const ack = worker.handle({
+      type: "patch", protocolVersion: PROTOCOL_VERSION,
+      baseVersion: version, datasetVersion: version + 1,
+      changes: [{ event: SAMPLE_EVENT, start, remove, insert }],
+    });
+    expect(ack.type).toBe("result");
+    rows.splice(start, remove, ...insert);
+    version++;
+    check();
+  }
+  check();
+  patch(256, 0, rows.slice(0, 12).map((s, i) => ({
+    ...s, millis: 1, penalty: null, id: String(256 + i), localCreatedAt: NOW + 256 + i,
+  })));
+  patch(261, 2, rows.slice(261, 263).map(s => ({ ...s, penalty: "DNF" })));
+  patch(255, 13, []);
 });
