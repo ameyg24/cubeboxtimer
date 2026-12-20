@@ -10,6 +10,8 @@
 namespace {
 using Clock = std::chrono::steady_clock;
 constexpr unsigned updates = 16384;
+constexpr unsigned warmups = 2;
+constexpr unsigned trials = 12;
 constexpr unsigned capacity = 10000;
 
 template<class Window>
@@ -45,7 +47,7 @@ void checkRanks(const std::vector<Solve>& input, unsigned width, const std::vect
 
 void compare(const char* label, const std::vector<Solve>& input, unsigned width) {
     std::vector<double> a(updates), b(updates), flat, avl;
-    for (unsigned round = 0; round < 14; ++round) {
+    for (unsigned round = 0; round < warmups + trials; ++round) {
         auto runFlat = [&] { return measure<cubebox::FlatWindow<capacity>>(input, width, a); };
         auto runTree = [&] { return measure<cubebox::AvlWindow<capacity>>(input, width, b); };
         double f, t;
@@ -62,16 +64,18 @@ void compare(const char* label, const std::vector<Solve>& input, unsigned width)
             std::abort();
         }
         if (round == 0) checkRanks(input, width, a);
-        if (round >= 2) {
+        if (round >= warmups) {
             flat.push_back(f);
             avl.push_back(t);
         }
     }
     auto median = [](auto& times) {
         std::sort(times.begin(), times.end());
-        return (times[5] + times[6]) / 2;
+        return (times[(times.size() - 1) / 2] + times[times.size() / 2]) / 2;
     };
-    std::printf("%s,%u,%.2f,%.2f\n", label, width, median(flat), median(avl));
+    unsigned flatWins = 0;
+    for (unsigned i = 0; i < trials; ++i) flatWins += flat[i] < avl[i];
+    std::printf("%s,%u,%.2f,%.2f,%u,%u\n", label, width, median(flat), median(avl), flatWins, trials);
 }
 
 void sweep(const char* label, const std::vector<Solve>& data) {
@@ -81,7 +85,7 @@ void sweep(const char* label, const std::vector<Solve>& data) {
 }
 
 int main() {
-    std::puts("pattern,width,flat_ns,avl_ns");
+    std::puts("pattern,width,flat_ns,avl_ns,flat_wins,trials");
     auto data = history(capacity + updates);
     sweep("mixed", data);
 
