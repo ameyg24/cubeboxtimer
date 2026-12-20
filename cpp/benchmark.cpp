@@ -67,17 +67,24 @@ int main() {
         // Separate pass so clock reads do not distort the throughput benchmark.
         cubebox::Flat w;
         w.reset(width);
-        std::vector<long long> ns;
-        ns.reserve(data.size());
-        for (size_t i = 0; i < data.size(); ++i) {
+        // One push can take less than one clock tick. Measure complete
+        // batches and label percentiles as batch means, not individual tails.
+        constexpr size_t batch = 128;
+        std::vector<double> ns;
+        ns.reserve(data.size() / batch);
+        for (size_t first = 0; first < data.size(); first += batch) {
+            const auto end = std::min(first + batch, data.size());
             auto start = Clock::now();
-            output[i] = w.push(data[i].ms, data[i].penalty);
-            auto elapsed = Clock::now() - start;
-            if (i >= width) ns.push_back(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count());
+            for (size_t i = first; i < end; ++i)
+                output[i] = w.push(data[i].ms, data[i].penalty);
+            const auto elapsed = Clock::now() - start;
+            if (first >= width && end - first == batch)
+                ns.push_back(std::chrono::duration<double, std::nano>(elapsed).count() / batch);
         }
-        if (output != reference) std::abort();
+        if (output != reference || ns.empty()) std::abort();
         std::sort(ns.begin(), ns.end());
-        std::printf(" | Flat ns p50/p95/p99 %lld/%lld/%lld\n",
-                    ns[ns.size()/2], ns[ns.size()*95/100], ns[ns.size()*99/100]);
+        auto rank = [&](size_t p) { return ns[(ns.size() * p + 99) / 100 - 1]; };
+        std::printf(" | Flat batch mean ns/update (%zu pushes) p50/p95/p99 %.2f/%.2f/%.2f\n",
+                    batch, rank(50), rank(95), rank(99));
     }
 }
