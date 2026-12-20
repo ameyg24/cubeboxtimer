@@ -6,6 +6,14 @@ export interface RollingKernel {
   push(millis: number, penalty: number): number;
 }
 
+interface SessionKernel {
+  resetSession(): void;
+  pushSession(millis: number, penalty: number): number;
+  best5(): number;
+  worst5(): number;
+  best12(): number;
+}
+
 let moduleCache: WebAssembly.Module | null | undefined;
 
 function compile() {
@@ -21,12 +29,21 @@ function compile() {
 }
 
 // Each stream owns mutable C++ state. Only immutable compiled code is shared.
-export function createRollingKernel(width: number): RollingKernel | null {
-  if (!Number.isInteger(width) || width < 3 || width > 100) return null;
+function instantiate() {
   const compiled = compile();
   if (!compiled) return null;
-  const kernel = new WebAssembly.Instance(compiled).exports as unknown as RollingKernel;
-  return kernel.reset(width) ? kernel : null;
+  try {
+    return new WebAssembly.Instance(compiled).exports as unknown as RollingKernel & SessionKernel;
+  } catch {
+    // A compiled module can still fail to reserve linear memory.
+    return null;
+  }
+}
+
+export function createRollingKernel(width: number): RollingKernel | null {
+  if (!Number.isInteger(width) || width < 3 || width > 100) return null;
+  const kernel = instantiate();
+  return kernel?.reset(width) ? kernel : null;
 }
 
 // Avoid i32 coercion of fractions or out-of-range timestamps. Negative
@@ -53,4 +70,24 @@ export function rollingWasm(solves: Solve[], width: number): AverageResult[] | n
       : { status: "ok", valueMs: value };
   }
   return results;
+}
+
+function asExtreme(valueMs: number): AverageResult {
+  return valueMs < 0 ? { status: "insufficient" } : { status: "ok", valueMs };
+}
+
+// A DNF window never becomes a record. If any solve is unsupported, discard
+// the entire partial reduction and let the caller replay in TypeScript.
+export function sessionExtremaWasm(solves: Solve[]) {
+  const kernel = instantiate();
+  if (!kernel) return null;
+  kernel.resetSession();
+  for (const { millis, penalty } of solves) {
+    if (!canStream(millis) || !kernel.pushSession(millis, penaltyCode(penalty))) return null;
+  }
+  return {
+    bestAo5: asExtreme(kernel.best5()),
+    worstAo5: asExtreme(kernel.worst5()),
+    bestAo12: asExtreme(kernel.best12()),
+  };
 }
