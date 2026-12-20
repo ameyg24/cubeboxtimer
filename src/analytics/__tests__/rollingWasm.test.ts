@@ -105,3 +105,24 @@ it("needs no host imports or linear memory growth during a long replay", () => {
   for (let i = 0; i < 100000; i++) kernel.push(8000 + (i * 91) % 2000, i % 17 ? 0 : 1);
   expect(kernel.memory.buffer).toBe(initial);
 });
+
+it("keeps rolling and session state independent without growing shared linear memory", () => {
+  const module = new WebAssembly.Module(Uint8Array.from(atob(bytes), c => c.charCodeAt(0)));
+  const kernel = new WebAssembly.Instance(module).exports as unknown as RollingKernel & {
+    memory: WebAssembly.Memory;
+    resetSession(): void;
+    pushSession(ms: number, penalty: number): number;
+    best5(): number;
+    best12(): number;
+  };
+  const buffer = kernel.memory.buffer;
+  kernel.reset(5);
+  for (let i = 0; i < 5; ++i) kernel.push(5000, 0);
+  kernel.resetSession();
+  for (let i = 0; i < 100000; ++i) kernel.pushSession(8000, 1);
+  expect(kernel.push(5000, 0)).toBe(5000);
+  kernel.reset(12);
+  expect(kernel.best5()).toBe(10000);
+  expect(kernel.best12()).toBe(10000);
+  expect(kernel.memory.buffer).toBe(buffer);
+});
