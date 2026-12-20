@@ -29,3 +29,11 @@ it("uses the reference path when linear memory cannot be reserved", () => {
   }
   expect(sessionExtremaWasm(solves)).toEqual(reference(solves));
 });
+
+it("discards prior extrema when the next session has only DNF windows", () => {
+  const zero = Array(300).fill({ millis: 0 });
+  const invalid = Array(300).fill({ millis: 0, penalty: "DNF" });
+  for (const solves of [zero, invalid, zero]) {
+    expect(sessionExtremaWasm(solves)).toEqual(reference(solves));
+  }
+});
