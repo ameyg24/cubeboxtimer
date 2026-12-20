@@ -1,5 +1,6 @@
 #include "rolling.hpp"
 #include "flat.hpp"
+#include "session.hpp"
 #include "reference.hpp"
 #include <cassert>
 #include <cstdint>
@@ -7,6 +8,7 @@
 #include <vector>
 
 // Wide benchmark specializations must not enlarge the app's working set.
+static_assert(sizeof(cubebox::SessionExtrema) == 184);
 static_assert(sizeof(cubebox::Flat) == 812);
 static_assert(sizeof(cubebox::Rolling) == 1624);
 
@@ -150,7 +152,23 @@ void maxCapacity() {
     assert(stream.push(first + 65535, 1) == double(first + 32768 + 2000));
 }
 
+void sessionReset() {
+    cubebox::SessionExtrema stats;
+    assert(!stats.push(5, 0));
+    for (unsigned time : {0, 10000, 1}) {
+        stats.reset();
+        assert(stats.best5() == -1 && stats.worst5() == -1 && stats.best12() == -1);
+        for (int i = 1; i <= 12; ++i) {
+            assert(stats.push(time, 0));
+            assert(stats.best5() == (i < 5 ? -1.0 : double(time)));
+            assert(stats.worst5() == stats.best5());
+            assert(stats.best12() == (i < 12 ? -1.0 : double(time)));
+        }
+    }
+}
+
 int main() {
+    sessionReset();
     check<cubebox::Rolling>();
     check<cubebox::Flat>();
     exhaustive();
