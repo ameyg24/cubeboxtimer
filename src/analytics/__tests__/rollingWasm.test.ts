@@ -56,4 +56,11 @@ describe("C++ rolling averages", () => {
     expect(kernel.reset(5)).toBe(1);
     expect(kernel.push(1000, 0)).toBe(-1);
   });
+
+  it.each([5, 12, 50, 100])("moves extremes in both directions for ao%i", n => {
+    const solves = Array.from({ length: 6 * n }, (_, i) => ({
+      millis: i < 3 * n ? 5000 + i : 5000 + 6 * n - i,
+    }));
+    expect(rollingWasm(solves, n)).toEqual(rollingReference(solves, n));
+  });
 });
