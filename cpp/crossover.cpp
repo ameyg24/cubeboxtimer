@@ -56,7 +56,7 @@ void compare(const char* label, const std::vector<Solve>& input, unsigned width)
 }
 
 void sweep(const char* label, const std::vector<Solve>& data) {
-    for (unsigned width : {100, 250, 500, 750, 1000, 1500, 2000, 3000, 5000, 7500, 10000})
+    for (unsigned width : {100, 250, 500, 750, 1000, 1500, 2000, 3000, 3500, 4000, 4500, 5000, 7500, 10000})
         compare(label, data, width);
 }
 }
