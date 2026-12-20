@@ -69,4 +69,9 @@ int main() {
     // A chronological trend regularly replaces an extreme with its opposite.
     for (unsigned i = 0; i < data.size(); ++i) data[i] = {8000 + i, 0};
     sweep("increasing", data);
+
+    // Quantized times exercise equal-key eviction and tied subtree ordering.
+    data = history(capacity + updates);
+    for (auto& s : data) s = {8000 + (s.ms % 8) * 100, 0};
+    sweep("ties", data);
 }
