@@ -77,9 +77,20 @@ void extremeShifts() {
     }
 }
 
+void equivalentTimes() {
+    cubebox::Flat stream;
+    stream.reset(5);
+    for (unsigned key : {3000, 4000, 5000, 6000, 7000}) stream.push(key, 0);
+    assert(stream.push(1000, 1) == 5000);
+    assert(stream.push(8000, 0) == 6000);
+    assert(stream.push(3000, 1) == 6000);
+    assert(stream.push(9000, 0) == 20000.0 / 3);
+}
+
 int main() {
     check<cubebox::Rolling>();
     check<cubebox::Flat>();
     exhaustive();
     extremeShifts();
+    equivalentTimes();
 }
