@@ -1,8 +1,11 @@
 # Rolling statistics in C++20
 
-[Flat](flat.hpp) runs in WebAssembly during CubeBox record-history replay. A circular buffer identifies the outgoing time. Two binary searches locate its sorted position and the insertion point. The contiguous shifts and trimmed sum take O(w) time per update for window width w. The kernel has no heap allocations. Its state occupies 812 bytes on the measured build, excluding the WebAssembly runtime and JavaScript results.
+[Flat](flat.hpp) runs in WebAssembly during CubeBox record-history replay. A circular buffer identifies the outgoing time. Two binary searches locate the outgoing and incoming ranks. A single shift moves the intervening keys. The contiguous shifts and trimmed sum take O(w) time per update for window width w. The kernel has no heap allocations. Its state occupies 812 bytes on the measured build, excluding the WebAssembly runtime and JavaScript results.
 
 [Rolling](rolling.hpp) is the O(log w) alternative. An AVL tree tracks subtree sizes and 64-bit sums. A FIFO slot doubles as a stable node index, breaking ties without pointers. Subtracting two prefix sums produces the trimmed sum. The tree uses 1,624 bytes on this build. At these small widths the array beat the tree despite moving more elements. Full sorting won the native five-element case.
+
+See the [paired before/after profile](profiling.md) for CPU counters and
+WebAssembly timings and the [native width sweep](crossover.md) for larger windows.
 
 ## Reproduce
 
@@ -24,12 +27,12 @@ Apple M4, Apple Clang 17.0.0, Node 24.13.0, Zig 0.14.1. Both benchmarks replay t
 
 | Window | C++ full sort | C++ flat | C++ AVL | Node TypeScript | Node Wasm flat |
 |---|---:|---:|---:|---:|---:|
-| 5 | 0.666 | 2.154 | 3.323 | 31.91 | 4.92 |
-| 12 | 6.423 | 3.349 | 6.177 | 78.11 | 5.77 |
-| 50 | 32.762 | 5.195 | 10.840 | 423.04 | 7.83 |
-| 100 | 72.506 | 6.526 | 12.437 | 898.22 | 9.57 |
+| 5 | 0.666 | 1.553 | 3.318 | 32.47 | 4.67 |
+| 12 | 6.175 | 2.146 | 6.096 | 78.62 | 4.67 |
+| 50 | 30.391 | 3.326 | 10.441 | 416.71 | 5.83 |
+| 100 | 69.987 | 4.005 | 12.192 | 883.25 | 6.77 |
 
-The [Node benchmark](../scripts/rollingBench.ts) checks exact equality against TypeScript for 399,837 complete windows plus 163 warmup positions. The [native benchmark](benchmark.cpp) compares each replay with full sorting. A separate native pass samples individual pushes. The local clock advances in roughly 42 ns ticks, so individual percentiles are coarse. Use whole-replay measurements for comparisons. These synthetic measurements exclude rendering, worker messaging, network and persistence.
+The [Node benchmark](../scripts/rollingBench.ts) checks exact equality against TypeScript for 399,837 complete windows plus 163 warmup positions. The [native benchmark](benchmark.cpp) compares each replay with full sorting. A separate native pass times 128 pushes per batch because individual updates can be shorter than a clock tick. The reported percentiles describe batch means. These synthetic measurements exclude rendering, worker messaging, network and persistence.
 
 ## Boundary and failure modes
 
