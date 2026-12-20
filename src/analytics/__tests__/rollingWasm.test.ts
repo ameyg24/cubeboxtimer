@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { history } from "../../../scripts/rollingData";
 import { rollingAverageOfN, rollingReference } from "../averages";
-import { createRollingKernel, rollingWasm } from "../rollingWasm";
+import bytes from "../rollingBytes";
+import { createRollingKernel, rollingWasm, type RollingKernel } from "../rollingWasm";
 
 describe("C++ rolling averages", () => {
   it.each([5, 12, 50, 100])("matches every seeded ao%i result, including warmup", n => {
@@ -91,4 +92,16 @@ describe("C++ rolling averages", () => {
       expect(solves.map(s => kernel.push(s.millis, 0))).toEqual(expected);
     }
   });
+});
+
+it("needs no host imports or linear memory growth during a long replay", () => {
+  const module = new WebAssembly.Module(Uint8Array.from(atob(bytes), c => c.charCodeAt(0)));
+  expect(WebAssembly.Module.imports(module)).toEqual([]);
+  const kernel = new WebAssembly.Instance(module).exports as unknown as RollingKernel & {
+    memory: WebAssembly.Memory;
+  };
+  const initial = kernel.memory.buffer;
+  expect(kernel.reset(100)).toBe(1);
+  for (let i = 0; i < 100000; i++) kernel.push(8000 + (i * 91) % 2000, i % 17 ? 0 : 1);
+  expect(kernel.memory.buffer).toBe(initial);
 });
