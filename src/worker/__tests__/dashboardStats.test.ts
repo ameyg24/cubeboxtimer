@@ -24,3 +24,12 @@ it("agrees with full session analytics for interleaved local days", () => {
     });
   }
 });
+
+it("uses the last five arrivals for ao5 and the entire day for best and mean", () => {
+  const rows = [1, 2, 3, 4, 5, 6, 7].map((seconds, i) =>
+    row({ millis: seconds * 1000, penalty: i === 3 ? "+2" : null }, today - i)
+  );
+  expect(computeDailyStats(rows, today)[0]).toMatchObject({
+    best: 1, count: 7, mean: 30000 / 7 / 1000, ao5: 17000 / 3 / 1000,
+  });
+});
