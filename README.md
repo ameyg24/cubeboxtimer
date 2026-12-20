@@ -11,6 +11,12 @@ CubeBox compiles its [rolling statistics engine](cpp/README.md) to WebAssembly f
 
 Replacing two array shifts with one cut native CPU cycles per update by **35.3%** on an Apple M4. The updated WebAssembly kernel reduced median 100-solve window replay time by **30.6%** versus the previous binary. [See hardware counters and paired timings](cpp/profiling.md).
 
+A C++20 reducer now tracks the best and worst averages of five and the best
+average of twelve in one pass. Median time for a full session summary fell
+from **151.3 ms to 10.9 ms** on 100,000 synthetic solves in Node. Each Wasm
+instance now uses one 64 KiB page of linear memory.
+[See the paired benchmark and memory tradeoffs](cpp/session.md).
+
 The worker keeps four C++ rolling windows alive and receives only changed
 solve ranges for routine updates. In a Node benchmark with 100,000 synthetic
 solves, one append took **1.46 ms** at the median for delivery and record

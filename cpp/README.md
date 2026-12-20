@@ -7,6 +7,9 @@
 See the [paired before/after profile](profiling.md) for CPU counters and
 WebAssembly timings and the [native width sweep](crossover.md) for larger windows.
 
+[Session replay](session.md) covers the dashboard reducer, the one-page
+Wasm memory limit and comparisons with the previous TypeScript implementation.
+
 ## Reproduce
 
 Run from the repository root after npm ci. The web build uses the checked-in module, so it needs no C++ compiler.
