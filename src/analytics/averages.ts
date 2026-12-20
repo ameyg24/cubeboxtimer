@@ -64,26 +64,41 @@ export const ao50 = (solves: Solve[]): AverageResult => averageOfN(solves, 50);
 export const ao100 = (solves: Solve[]): AverageResult => averageOfN(solves, 100);
 export const mo3 = (solves: Solve[]): AverageResult => meanOfN(solves, 3);
 
-/** Single pass over raw solves, with no history-sized temporary arrays. */
-export function summarizeSingles(solves: Solve[]) {
-  let validCount = 0, dnfCount = 0, plus2Count = 0;
-  let totalTimeMs = 0, fastest = Infinity, slowest = -Infinity;
-  for (const solve of solves) {
-    if (isDNF(solve)) dnfCount++;
-    if (isPlus2(solve)) plus2Count++;
-    if (!isValidSolve(solve)) continue;
+/** Running totals for interleaved daily buckets and complete sessions. */
+export class SingleStats {
+  private validCount = 0;
+  private dnfCount = 0;
+  private plus2Count = 0;
+  private totalTimeMs = 0;
+  private fastest = Infinity;
+  private slowest = -Infinity;
+
+  push(solve: Solve) {
+    if (isDNF(solve)) this.dnfCount++;
+    if (isPlus2(solve)) this.plus2Count++;
+    if (!isValidSolve(solve)) return;
     const time = effectiveMillis(solve);
-    validCount++;
-    totalTimeMs += time;
-    fastest = Math.min(fastest, time);
-    slowest = Math.max(slowest, time);
+    this.validCount++;
+    this.totalTimeMs += time;
+    this.fastest = Math.min(this.fastest, time);
+    this.slowest = Math.max(this.slowest, time);
   }
-  return {
-    validCount, dnfCount, plus2Count, totalTimeMs,
-    best: validCount ? OK(fastest) : INSUFFICIENT,
-    worst: validCount ? OK(slowest) : INSUFFICIENT,
-    mean: validCount ? OK(totalTimeMs / validCount) : INSUFFICIENT,
-  };
+
+  snapshot() {
+    const { validCount, dnfCount, plus2Count, totalTimeMs } = this;
+    return {
+      validCount, dnfCount, plus2Count, totalTimeMs,
+      best: validCount ? OK(this.fastest) : INSUFFICIENT,
+      worst: validCount ? OK(this.slowest) : INSUFFICIENT,
+      mean: validCount ? OK(totalTimeMs / validCount) : INSUFFICIENT,
+    };
+  }
+}
+
+export function summarizeSingles(solves: Solve[]) {
+  const stats = new SingleStats();
+  for (const solve of solves) stats.push(solve);
+  return stats.snapshot();
 }
 
 /** Arithmetic mean of every valid solve (DNFs excluded, +2 applied). */
