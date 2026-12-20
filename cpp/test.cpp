@@ -100,6 +100,20 @@ void invalidArrival() {
     assert(stream.push(600, 0) == -3);
 }
 
+template<unsigned Width>
+void indexBoundary() {
+    cubebox::AvlWindow<Width> stream;
+    assert(!stream.reset(Width + 1));
+    assert(stream.reset(Width));
+    std::vector<unsigned> ring(Width);
+    for (unsigned i = 0; i < Width * 3; ++i) {
+        const unsigned key = (i * 97) % 73;
+        ring[i % Width] = key;
+        double actual = stream.push(key, 0);
+        if (i + 1 >= Width) assert(actual == reference(ring));
+    }
+}
+
 int main() {
     check<cubebox::Rolling>();
     check<cubebox::Flat>();
@@ -108,4 +122,6 @@ int main() {
     equivalentTimes();
     invalidArrival<cubebox::Flat>();
     invalidArrival<cubebox::Rolling>();
+    indexBoundary<255>();
+    indexBoundary<256>();
 }
