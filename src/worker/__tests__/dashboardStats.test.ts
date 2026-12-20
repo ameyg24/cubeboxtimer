@@ -51,3 +51,15 @@ it("keeps valid days visible alongside a date outside the JavaScript range", () 
   expect(rows).toContainEqual(expect.objectContaining({ label: "Jan 1, 2026", best: 0.5 }));
   expect(rows).toContainEqual(expect.objectContaining({ label: "Invalid Date", best: 0.75 }));
 });
+
+it("retains all invalid entries in the day count while advancing the five-solve tail", () => {
+  const solves = Array(200000).fill(row({ millis: 10000 }, today));
+  solves[0] = row({ millis: 1 }, today);
+  solves[12] = row({ millis: NaN }, today);
+  solves[199995] = row({ millis: 0, penalty: "DNF" }, today);
+  solves[199999] = row({ millis: 0, penalty: "DNF" }, today);
+  expect(computeDailyStats(solves, today)[0]).toMatchObject({
+    count: 200000, best: 0.001, dnfCount: 2, ao5: "DNF",
+    mean: (199996 * 10000 + 1) / 199997 / 1000,
+  });
+});
