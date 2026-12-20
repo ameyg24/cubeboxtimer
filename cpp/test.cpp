@@ -87,10 +87,25 @@ void equivalentTimes() {
     assert(stream.push(9000, 0) == 20000.0 / 3);
 }
 
+template<class Window>
+void invalidArrival() {
+    Window stream;
+    stream.reset(3);
+    for (unsigned key : {100, 200, 300}) stream.push(key, 0);
+    assert(stream.push(1, 9) == -3);
+    assert(stream.push(UINT32_MAX - 2000, 1) == -3);
+    assert(stream.push(400, 0) == 300);
+    assert(stream.push(500, 0) == 400);
+    assert(!stream.reset(0));
+    assert(stream.push(600, 0) == -3);
+}
+
 int main() {
     check<cubebox::Rolling>();
     check<cubebox::Flat>();
     exhaustive();
     extremeShifts();
     equivalentTimes();
+    invalidArrival<cubebox::Flat>();
+    invalidArrival<cubebox::Rolling>();
 }
