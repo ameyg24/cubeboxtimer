@@ -167,7 +167,36 @@ void sessionReset() {
     }
 }
 
+void sessionReplay() {
+    cubebox::SessionExtrema stats;
+    stats.reset();
+    std::mt19937 rng(42);
+    std::vector<unsigned> five(5), twelve(12);
+    double low = -1, high = -1, longLow = -1;
+    for (unsigned i = 0; i < 100000; ++i) {
+        const unsigned p = rng() % 100;
+        const unsigned penalty = p < 3 ? 2 : p < 10 ? 1 : 0;
+        const unsigned ms = rng() % 16000 + 8000;
+        const unsigned key = penalty == 2 ? UINT32_MAX : ms + penalty * 2000;
+        five[i % 5] = twelve[i % 12] = key;
+        assert(stats.push(ms, penalty));
+        if (i >= 4) {
+            const double value = reference(five);
+            if (value >= 0) {
+                low = low < 0 ? value : std::min(low, value);
+                high = std::max(high, value);
+            }
+        }
+        if (i >= 11) {
+            const double value = reference(twelve);
+            if (value >= 0) longLow = longLow < 0 ? value : std::min(longLow, value);
+        }
+        assert(stats.best5() == low && stats.worst5() == high && stats.best12() == longLow);
+    }
+}
+
 int main() {
+    sessionReplay();
     sessionReset();
     check<cubebox::Rolling>();
     check<cubebox::Flat>();
