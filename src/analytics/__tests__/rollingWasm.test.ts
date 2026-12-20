@@ -72,4 +72,13 @@ describe("C++ rolling averages", () => {
     for (let i = 300; i < solves.length; i++) solves[i].millis += i * 7;
     expect(rollingWasm(solves, 12)).toEqual(rollingReference(solves, 12));
   });
+
+  it("orders both sides of the signed i32 boundary below a DNF", () => {
+    const times = [0, 0x80000000, 0x7fffffff, 0xffffffff - 2001, 1, 0x80000001, 0x7ffffffe];
+    const solves = Array.from({ length: 300 }, (_, i) => ({
+      millis: times[i % times.length],
+      penalty: i % 23 === 0 ? "DNF" as const : i % 3 === 0 ? "+2" as const : null,
+    }));
+    expect(rollingWasm(solves, 50)).toEqual(rollingReference(solves, 50));
+  });
 });
