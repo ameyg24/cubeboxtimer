@@ -1,3 +1,4 @@
+#include "fixture.hpp"
 #include "rolling.hpp"
 #include "flat.hpp"
 #include <algorithm>
@@ -9,20 +10,7 @@
 #include <vector>
 
 using Clock = std::chrono::steady_clock;
-struct Solve { unsigned ms, penalty; };
 using Times = std::array<unsigned, 100>;
-
-// Same deterministic generator and draw order as scripts/rollingData.ts.
-std::vector<Solve> history() {
-    unsigned seed = 42;
-    auto next = [&] { seed = seed * 1664525u + 1013904223u; return seed >> 8; };
-    std::vector<Solve> solves(100000);
-    for (auto& s : solves) {
-        unsigned p = next() % 100;
-        s = {8000 + next() % 16000, p < 3 ? 2u : p < 10 ? 1u : 0u};
-    }
-    return solves;
-}
 
 struct FullSort {
     Times ring{}, sorted{};
