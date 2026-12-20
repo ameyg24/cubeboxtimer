@@ -5,17 +5,15 @@
 
 import { sessionExtremaWasm } from "./rollingWasm";
 import type { AverageResult, Solve } from "./types";
-import { effectiveMillis, isDNF, isPlus2, isValidSolve } from "./time";
+import { effectiveMillis, isValidSolve } from "./time";
 import {
   ao5,
   ao12,
   ao50,
   ao100,
-  best,
   bestAverageOfN,
-  mean,
   mo3,
-  worst,
+  summarizeSingles,
   worstAverageOfN,
 } from "./averages";
 
@@ -61,47 +59,30 @@ function historicalExtrema(solves: Solve[]) {
 export function computeSessionStats(solvesRaw: Solve[]): SessionStats {
   const solves = Array.isArray(solvesRaw) ? solvesRaw : [];
 
-  const valid = solves.filter(isValidSolve);
-  const validTimes = valid.map(effectiveMillis);
-  const dnfCount = solves.filter(isDNF).length;
-  const plus2Count = solves.filter(isPlus2).length;
-
-  const meanResult = mean(solves);
-
+  const singles = summarizeSingles(solves);
   let stddevMs: number | null = null;
-  if (validTimes.length > 0 && meanResult.status === "ok") {
-    const m = meanResult.valueMs;
-    const variance =
-      validTimes.reduce((sum, t) => sum + (t - m) ** 2, 0) / validTimes.length;
-    stddevMs = Math.sqrt(variance);
-  }
-
-  const totalTimeMs = validTimes.reduce((a, b) => a + b, 0);
-
   let bestStreak = 0;
-  if (meanResult.status === "ok") {
-    const m = meanResult.valueMs;
-    let cur = 0;
-    for (const s of solves) {
-      const t = isValidSolve(s) ? effectiveMillis(s) : null;
-      if (t !== null && t < m) {
-        cur++;
-        if (cur > bestStreak) bestStreak = cur;
-      } else {
+  if (singles.mean.status === "ok") {
+    // The final mean determines both the streak threshold and the deviations.
+    // Preserve input order to match the original floating-point reduction.
+    const m = singles.mean.valueMs;
+    let cur = 0, squared = 0;
+    for (const solve of solves) {
+      if (!isValidSolve(solve)) {
         cur = 0;
+        continue;
       }
+      const time = effectiveMillis(solve);
+      squared += (time - m) ** 2;
+      cur = time < m ? cur + 1 : 0;
+      if (cur > bestStreak) bestStreak = cur;
     }
+    stddevMs = Math.sqrt(squared / singles.validCount);
   }
 
   return {
     count: solves.length,
-    validCount: valid.length,
-    dnfCount,
-    plus2Count,
-
-    best: best(solves),
-    worst: worst(solves),
-    mean: meanResult,
+    ...singles,
     mo3: mo3(solves),
     ao5: ao5(solves),
     ao12: ao12(solves),
@@ -111,7 +92,6 @@ export function computeSessionStats(solvesRaw: Solve[]): SessionStats {
     ...historicalExtrema(solves),
 
     stddevMs,
-    totalTimeMs,
     bestStreak,
   };
 }
