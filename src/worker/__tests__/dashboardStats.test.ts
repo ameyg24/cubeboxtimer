@@ -44,3 +44,10 @@ it("distinguishes missing averages and disqualifications on the supplied fallbac
     }]);
   }
 });
+
+it("keeps valid days visible alongside a date outside the JavaScript range", () => {
+  const solves = [row({ millis: 500 }, today), row({ millis: 750 }, 1e20)];
+  const rows = computeDailyStats(solves, today);
+  expect(rows).toContainEqual(expect.objectContaining({ label: "Jan 1, 2026", best: 0.5 }));
+  expect(rows).toContainEqual(expect.objectContaining({ label: "Invalid Date", best: 0.75 }));
+});
