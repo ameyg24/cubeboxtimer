@@ -5,7 +5,7 @@
 
 import { rollingWasm } from "./rollingWasm";
 import type { AverageResult, Solve } from "./types";
-import { effectiveMillis, isDNF, isValidSolve } from "./time";
+import { effectiveMillis, isDNF, isPlus2, isValidSolve } from "./time";
 
 const OK = (valueMs: number): AverageResult => ({ status: "ok", valueMs });
 const DNF: AverageResult = { status: "dnf" };
@@ -64,26 +64,41 @@ export const ao50 = (solves: Solve[]): AverageResult => averageOfN(solves, 50);
 export const ao100 = (solves: Solve[]): AverageResult => averageOfN(solves, 100);
 export const mo3 = (solves: Solve[]): AverageResult => meanOfN(solves, 3);
 
+/** Single pass over raw solves, with no history-sized temporary arrays. */
+export function summarizeSingles(solves: Solve[]) {
+  let validCount = 0, dnfCount = 0, plus2Count = 0;
+  let totalTimeMs = 0, fastest = Infinity, slowest = -Infinity;
+  for (const solve of solves) {
+    if (isDNF(solve)) dnfCount++;
+    if (isPlus2(solve)) plus2Count++;
+    if (!isValidSolve(solve)) continue;
+    const time = effectiveMillis(solve);
+    validCount++;
+    totalTimeMs += time;
+    fastest = Math.min(fastest, time);
+    slowest = Math.max(slowest, time);
+  }
+  return {
+    validCount, dnfCount, plus2Count, totalTimeMs,
+    best: validCount ? OK(fastest) : INSUFFICIENT,
+    worst: validCount ? OK(slowest) : INSUFFICIENT,
+    mean: validCount ? OK(totalTimeMs / validCount) : INSUFFICIENT,
+  };
+}
+
 /** Arithmetic mean of every valid solve (DNFs excluded, +2 applied). */
 export function mean(solves: Solve[]): AverageResult {
-  const valid = (solves || []).filter(isValidSolve);
-  if (valid.length === 0) return INSUFFICIENT;
-  const sum = valid.reduce((acc, s) => acc + effectiveMillis(s), 0);
-  return OK(sum / valid.length);
+  return summarizeSingles(solves || []).mean;
 }
 
 /** Fastest valid solve (single best), +2 applied. */
 export function best(solves: Solve[]): AverageResult {
-  const valid = (solves || []).filter(isValidSolve);
-  if (valid.length === 0) return INSUFFICIENT;
-  return OK(Math.min(...valid.map(effectiveMillis)));
+  return summarizeSingles(solves || []).best;
 }
 
 /** Slowest valid solve (single worst), +2 applied. */
 export function worst(solves: Solve[]): AverageResult {
-  const valid = (solves || []).filter(isValidSolve);
-  if (valid.length === 0) return INSUFFICIENT;
-  return OK(Math.max(...valid.map(effectiveMillis)));
+  return summarizeSingles(solves || []).worst;
 }
 
 /**
