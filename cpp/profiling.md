@@ -28,3 +28,28 @@ per update. The instruction rate also fell. Finishing fewer instructions
 more than compensated for that lower rate. The counters cover the whole
 process including startup, fixture construction, warmup and checksum work.
 No cache or branch-miss data was available on this host.
+
+## WebAssembly regression comparison
+
+Run `npm run benchmark:kernel` with Node dependencies installed and the same
+baseline commit available. The [driver](../scripts/kernelBench.ts) loads the
+previous embedded bytes directly from Git and the current module from the
+working tree. It alternates execution order, discards five warmup pairs and
+measures 101 pairs on the same 100,000 synthetic solves. Every output,
+including warmup and DNF codes, must match before results are reported.
+
+Apple M4, Node 24.13.0, Zig 0.14.1. Times are milliseconds per 100,000-solve
+batch. The p99 is the second slowest of 101 observations.
+
+| Window | Prior p50 | Current p50 | Prior p95 | Current p95 | Prior p99 | Current p99 |
+|---|---:|---:|---:|---:|---:|---:|
+| 5 | 3.628 | 3.255 | 3.745 | 3.348 | 3.859 | 3.362 |
+| 12 | 4.747 | 3.546 | 4.832 | 3.650 | 4.952 | 3.711 |
+| 50 | 6.585 | 4.731 | 6.752 | 4.847 | 6.766 | 4.890 |
+| 100 | 8.277 | 5.744 | 8.402 | 5.857 | 8.421 | 5.877 |
+
+At width 100 the median batch took 30.6% less time. This measures pushes
+across the JS/Wasm boundary using precomputed inputs and preallocated output.
+It excludes module compilation, object conversion, worker delivery and UI
+rendering. The [adapter benchmark](README.md#local-measurements) includes
+input checks and the cost of building JavaScript result objects.
