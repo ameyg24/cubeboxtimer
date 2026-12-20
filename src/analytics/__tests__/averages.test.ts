@@ -195,3 +195,13 @@ describe("rolling / best / worst average windows", () => {
     expect(bestAverageOfN([s(1000)], 5)).toEqual({ status: "insufficient" });
   });
 });
+
+it("computes single records beyond the argument limit without spreading the history", () => {
+  const solves = Array(200000).fill(s(8000));
+  solves[0] = dnf();
+  solves[100000] = s(7000);
+  solves[199999] = plus2(8000);
+  expect(best(solves)).toEqual({ status: "ok", valueMs: 7000 });
+  expect(worst(solves)).toEqual({ status: "ok", valueMs: 10000 });
+  expect(mean(solves)).toEqual({ status: "ok", valueMs: 8000 + 1000 / 199999 });
+});
