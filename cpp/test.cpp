@@ -65,8 +65,21 @@ void exhaustive() {
     }
 }
 
+void extremeShifts() {
+    cubebox::Flat stream;
+    stream.reset(100);
+    std::vector<unsigned> ring(100);
+    for (unsigned i = 0; i < 1000; ++i) {
+        const unsigned key = (i / 100) % 2 ? 2000 - i : i;
+        ring[i % 100] = key;
+        double actual = stream.push(key, 0);
+        if (i >= 99) assert(actual == reference(ring));
+    }
+}
+
 int main() {
     check<cubebox::Rolling>();
     check<cubebox::Flat>();
     exhaustive();
+    extremeShifts();
 }
