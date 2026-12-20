@@ -81,4 +81,14 @@ describe("C++ rolling averages", () => {
     }));
     expect(rollingWasm(solves, 50)).toEqual(rollingReference(solves, 50));
   });
+
+  it("restarts warmup after shrinking and growing a wrapped window", () => {
+    const kernel = createRollingKernel(100)!;
+    for (const n of [100, 5, 50, 12, 100]) {
+      expect(kernel.reset(n)).toBe(1);
+      const solves = Array.from({ length: n * 2 + 1 }, (_, i) => ({ millis: n * 100 - i }));
+      const expected = rollingReference(solves, n).map(r => r.status === "ok" ? r.valueMs : -1);
+      expect(solves.map(s => kernel.push(s.millis, 0))).toEqual(expected);
+    }
+  });
 });
