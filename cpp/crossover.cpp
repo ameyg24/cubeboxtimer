@@ -9,9 +9,15 @@
 
 namespace {
 using Clock = std::chrono::steady_clock;
+#ifdef CUBEBOX_SMOKE
+constexpr unsigned updates = 256;
+constexpr unsigned warmups = 0;
+constexpr unsigned trials = 1;
+#else
 constexpr unsigned updates = 16384;
 constexpr unsigned warmups = 2;
 constexpr unsigned trials = 12;
+#endif
 constexpr unsigned capacity = 10000;
 
 template<class Window>

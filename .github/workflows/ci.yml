@@ -45,6 +45,10 @@ jobs:
           for source in cpp/benchmark.cpp cpp/profile.cpp cpp/crossover.cpp; do
             clang++ -std=c++20 -Wall -Wextra -Werror -pedantic -fsyntax-only "$source"
           done
+      - name: Check wide-window replay correctness on all four workload patterns
+        run: |
+          clang++ -std=c++20 -O2 -DCUBEBOX_SMOKE cpp/crossover.cpp -o "$RUNNER_TEMP/sweep"
+          "$RUNNER_TEMP/sweep" > /dev/null
       - name: Rebuild and verify the embedded WebAssembly module
         run: |
           python3 -m pip install --target "$RUNNER_TEMP/compiler" ziglang==0.14.1
