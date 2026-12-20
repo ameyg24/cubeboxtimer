@@ -195,7 +195,21 @@ void sessionReplay() {
     }
 }
 
+void sessionRejection() {
+    cubebox::SessionExtrema stats;
+    stats.reset();
+    for (int i = 0; i < 11; ++i) assert(stats.push(1000, 0));
+    assert(!stats.push(1, 3));
+    assert(!stats.push(UINT32_MAX - 2000, 1));
+    assert(stats.best12() == -1);
+    assert(stats.push(1000, 1));
+    assert(stats.best12() == 1000);
+    assert(stats.push(3000, 0));
+    assert(stats.worst5() == 5000.0 / 3);
+}
+
 int main() {
+    sessionRejection();
     sessionReplay();
     sessionReset();
     check<cubebox::Rolling>();
