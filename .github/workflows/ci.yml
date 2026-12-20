@@ -40,6 +40,11 @@ jobs:
           node-version: 20
       - name: Check native engines with AddressSanitizer and UBSan
         run: npm run test:cpp
+      - name: Check portable native benchmark entry points
+        run: |
+          for source in cpp/benchmark.cpp cpp/profile.cpp cpp/crossover.cpp; do
+            clang++ -std=c++20 -Wall -Wextra -Werror -pedantic -fsyntax-only "$source"
+          done
       - name: Rebuild and verify the embedded WebAssembly module
         run: |
           python3 -m pip install --target "$RUNNER_TEMP/compiler" ziglang==0.14.1
