@@ -114,6 +114,26 @@ void indexBoundary() {
     }
 }
 
+void wideReplay() {
+    cubebox::FlatWindow<10000> flat;
+    cubebox::AvlWindow<10000> tree;
+    std::mt19937 random(19);
+    for (unsigned width : {500, 1000, 4000, 10000}) {
+        assert(flat.reset(width) && tree.reset(width));
+        std::vector<unsigned> ring(width);
+        for (unsigned i = 0; i < 30000; ++i) {
+            unsigned key = random() % 20000;
+            unsigned p = random() % 100;
+            unsigned penalty = p < 3 ? 2 : p < 10 ? 1 : 0;
+            ring[i % width] = penalty == 2 ? UINT32_MAX : key + penalty * 2000;
+            double actual = flat.push(key, penalty);
+            assert(actual == tree.push(key, penalty));
+            if (i + 1 < width) assert(actual == -1);
+            else if (i % 997 == 0 || i + 1 == width) assert(actual == reference(ring));
+        }
+    }
+}
+
 int main() {
     check<cubebox::Rolling>();
     check<cubebox::Flat>();
@@ -124,4 +144,5 @@ int main() {
     invalidArrival<cubebox::Rolling>();
     indexBoundary<255>();
     indexBoundary<256>();
+    wideReplay();
 }
