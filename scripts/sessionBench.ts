@@ -1,0 +1,38 @@
+import { deepStrictEqual } from "node:assert";
+import { performance } from "node:perf_hooks";
+import { computeSessionStats } from "../src/analytics/sessionStats";
+import { computeDailyStats } from "../src/worker/dashboardStats";
+import { history } from "./rollingData";
+
+const root = process.env.SESSION_BASELINE;
+if (!root) throw new Error("Run npm run benchmark:session");
+const previous: typeof import("../src/analytics/sessionStats") = await import(`${root}/analytics/sessionStats.ts`);
+const worker: typeof import("../src/worker/dashboardStats") = await import(`${root}/worker/dashboardStats.ts`);
+
+function percentiles(samples: number[]) {
+  samples.sort((a, b) => a - b);
+  return [0.5, 0.95, 0.99].map(p => samples[Math.ceil(p * samples.length) - 1].toFixed(3)).join("/");
+}
+
+function compare(label: string, before: () => unknown, after: () => unknown) {
+  const samples: number[][] = [[], []];
+  const run = [before, after];
+  const results = [];
+  for (let round = 0; round < 106; ++round) {
+    for (const side of round % 2 ? [0, 1] : [1, 0]) {
+      const start = performance.now();
+      results[side] = run[side]();
+      const elapsed = performance.now() - start;
+      if (round >= 5) samples[side].push(elapsed);
+    }
+    deepStrictEqual(results[1], results[0]);
+  }
+  process.stdout.write(`${label} ms p50/p95/p99: old ${percentiles(samples[0])}, new ${percentiles(samples[1])}\n`);
+}
+
+const solves = history(25000).map((solve, i) => ({
+  ...solve, id: String(i), cubeDimension: "3x3x3",
+  localCreatedAt: Date.UTC(2025, 0, 1) + i * 864000,
+}));
+compare("session", () => previous.computeSessionStats(solves), () => computeSessionStats(solves));
+compare("daily", () => worker.computeDailyStats(solves, 0), () => computeDailyStats(solves, 0));

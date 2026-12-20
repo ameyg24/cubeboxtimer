@@ -42,6 +42,7 @@
     "benchmark:delivery": "vite-node scripts/deliveryBench.ts",
     "profile:cpp": "sh cpp/profile.sh",
     "benchmark:crossover": "sh cpp/crossover.sh",
+    "benchmark:session": "sh scripts/sessionBench.sh",
     "benchmark:kernel": "vite-node scripts/kernelBench.ts"
   },
   "dependencies": {
