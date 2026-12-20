@@ -63,4 +63,13 @@ describe("C++ rolling averages", () => {
     }));
     expect(rollingWasm(solves, n)).toEqual(rollingReference(solves, n));
   });
+
+  it("evicts the correct slot after many equal effective times", () => {
+    const solves = Array.from({ length: 420 }, (_, i) => ({
+      millis: 10000 + (i % 12) * 100 - (i % 2) * 2000,
+      penalty: i % 2 ? "+2" as const : null,
+    }));
+    for (let i = 300; i < solves.length; i++) solves[i].millis += i * 7;
+    expect(rollingWasm(solves, 12)).toEqual(rollingReference(solves, 12));
+  });
 });
