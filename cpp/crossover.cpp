@@ -63,6 +63,10 @@ void sweep(const char* label, const std::vector<Solve>& data) {
 
 int main() {
     std::puts("pattern,width,flat_ns,avl_ns");
-    const auto data = history(capacity + updates);
+    auto data = history(capacity + updates);
     sweep("mixed", data);
+
+    // A chronological trend regularly replaces an extreme with its opposite.
+    for (unsigned i = 0; i < data.size(); ++i) data[i] = {8000 + i, 0};
+    sweep("increasing", data);
 }
