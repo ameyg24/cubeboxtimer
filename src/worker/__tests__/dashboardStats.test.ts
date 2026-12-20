@@ -33,3 +33,14 @@ it("uses the last five arrivals for ao5 and the entire day for best and mean", (
     best: 1, count: 7, mean: 30000 / 7 / 1000, ao5: 17000 / 3 / 1000,
   });
 });
+
+it("distinguishes missing averages and disqualifications on the supplied fallback day", () => {
+  const invalid = row({ millis: 0, penalty: "DNF" });
+  expect(computeDailyStats([], today)).toEqual([]);
+  for (const n of [4, 5, 12]) {
+    expect(computeDailyStats(Array(n).fill(invalid), today)).toEqual([{
+      day: "2026-01-01", label: "Jan 1, 2026", count: n, best: null,
+      mean: null, ao5: n < 5 ? null : "DNF", dnfCount: n,
+    }]);
+  }
+});
