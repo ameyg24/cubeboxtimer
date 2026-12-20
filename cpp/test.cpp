@@ -148,6 +148,18 @@ void trimBoundary() {
     }
 }
 
+template<class Window>
+void maxCapacity() {
+    static Window stream;
+    assert(stream.reset(65535));
+    const unsigned first = UINT32_MAX - 100000;
+    for (unsigned i = 0; i < 65535; ++i) {
+        const double value = stream.push(first + i, 1);
+        assert(value == (i == 65534 ? double(first + 32767 + 2000) : -1.0));
+    }
+    assert(stream.push(first + 65535, 1) == double(first + 32768 + 2000));
+}
+
 int main() {
     check<cubebox::Rolling>();
     check<cubebox::Flat>();
@@ -161,4 +173,6 @@ int main() {
     wideReplay();
     trimBoundary<cubebox::FlatWindow<1001>>();
     trimBoundary<cubebox::AvlWindow<1001>>();
+    maxCapacity<cubebox::FlatWindow<65535>>();
+    maxCapacity<cubebox::AvlWindow<65535>>();
 }
