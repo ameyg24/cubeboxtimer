@@ -4,6 +4,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 "${ZIG:-zig}" c++ -target wasm32-freestanding -std=c++20 -O3 -nostdlib \
   -fno-exceptions -fno-rtti -Wl,--no-entry -Wl,--export=reset -Wl,--export=push \
+  -Wl,--export=resetSession -Wl,--export=pushSession \
+  -Wl,--export=best5 -Wl,--export=worst5 -Wl,--export=best12 \
   -Wl,--strip-all cpp/wasm.cpp -o "$tmp/rolling.wasm"
 node -e '
   const fs = require("node:fs");
