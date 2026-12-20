@@ -134,6 +134,20 @@ void wideReplay() {
     }
 }
 
+template<class Window>
+void trimBoundary() {
+    Window stream;
+    for (unsigned width : {1000, 1001}) {
+        stream.reset(width);
+        for (unsigned i = 0; i < width; ++i) stream.push(10000, 0);
+        unsigned allowed = width == 1000 ? 50 : 51;
+        for (unsigned i = 0; i < allowed; ++i) assert(stream.push(0, 2) == 10000);
+        assert(stream.push(0, 2) == -2);
+        for (unsigned i = allowed + 1; i < width; ++i) assert(stream.push(10000, 0) == -2);
+        assert(stream.push(10000, 0) == 10000);
+    }
+}
+
 int main() {
     check<cubebox::Rolling>();
     check<cubebox::Flat>();
@@ -145,4 +159,6 @@ int main() {
     indexBoundary<255>();
     indexBoundary<256>();
     wideReplay();
+    trimBoundary<cubebox::FlatWindow<1001>>();
+    trimBoundary<cubebox::AvlWindow<1001>>();
 }
