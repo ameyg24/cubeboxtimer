@@ -3,6 +3,7 @@
 // This is the single source of truth behind the dashboard's stat cards.
 // Averages are returned as AverageResult; scalar aggregates are in milliseconds.
 
+import { sessionExtremaWasm } from "./rollingWasm";
 import type { AverageResult, Solve } from "./types";
 import { effectiveMillis, isDNF, isPlus2, isValidSolve } from "./time";
 import {
@@ -43,6 +44,18 @@ export interface SessionStats {
   totalTimeMs: number;
   /** Longest run of consecutive valid solves faster than the overall mean. */
   bestStreak: number;
+}
+
+function historicalExtrema(solves: Solve[]) {
+  if (solves.length >= 256) {
+    const result = sessionExtremaWasm(solves);
+    if (result) return result;
+  }
+  return {
+    bestAo5: bestAverageOfN(solves, 5),
+    worstAo5: worstAverageOfN(solves, 5),
+    bestAo12: bestAverageOfN(solves, 12),
+  };
 }
 
 export function computeSessionStats(solvesRaw: Solve[]): SessionStats {
@@ -95,9 +108,7 @@ export function computeSessionStats(solvesRaw: Solve[]): SessionStats {
     ao50: ao50(solves),
     ao100: ao100(solves),
 
-    bestAo5: bestAverageOfN(solves, 5),
-    worstAo5: worstAverageOfN(solves, 5),
-    bestAo12: bestAverageOfN(solves, 12),
+    ...historicalExtrema(solves),
 
     stddevMs,
     totalTimeMs,
