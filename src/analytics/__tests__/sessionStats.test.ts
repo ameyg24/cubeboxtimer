@@ -68,3 +68,12 @@ describe("computeSessionStats", () => {
     expect(stats.count).toBe(0);
   });
 });
+
+it("counts penalties independently of valid times and resets a streak on invalid data", () => {
+  const stats = computeSessionStats([s(1), plus2(NaN), s(1), dnf(), s(1), plus2(1)]);
+  expect(stats).toMatchObject({
+    count: 6, validCount: 4, dnfCount: 1, plus2Count: 2,
+    totalTimeMs: 2004, bestStreak: 1, stddevMs: Math.sqrt(750000),
+    mean: { status: "ok", valueMs: 501 },
+  });
+});
