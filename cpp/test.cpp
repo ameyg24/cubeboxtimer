@@ -10,6 +10,16 @@
 static_assert(sizeof(cubebox::Flat) == 812);
 static_assert(sizeof(cubebox::Rolling) == 1624);
 
+// Independent full-sort oracle. The input is one complete window.
+double reference(std::vector<unsigned> sorted) {
+    std::sort(sorted.begin(), sorted.end());
+    const auto trim = (sorted.size() + 19) / 20;
+    if (sorted[sorted.size() - trim - 1] == UINT32_MAX) return -2;
+    std::uint64_t sum = 0;
+    for (auto i = trim; i < sorted.size() - trim; ++i) sum += sorted[i];
+    return double(sum) / (sorted.size() - 2 * trim);
+}
+
 template<class Window>
 void check() {
     Window stream;
@@ -35,14 +45,7 @@ void check() {
                 assert(actual == -1);
                 continue;
             }
-            auto sorted = window;
-            std::sort(sorted.begin(), sorted.end());
-            const unsigned trim = (width + 19) / 20;
-            std::uint64_t sum = 0;
-            for (unsigned j = trim; j < width - trim; ++j) sum += sorted[j];
-            double expected = sorted[width - trim - 1] == UINT32_MAX
-                ? -2.0 : double(sum) / (width - 2 * trim);
-            assert(actual == expected);
+            assert(actual == reference(window));
         }
     }
 }
