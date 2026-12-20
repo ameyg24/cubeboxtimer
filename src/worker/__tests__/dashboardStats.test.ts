@@ -63,3 +63,12 @@ it("retains all invalid entries in the day count while advancing the five-solve 
     mean: (199996 * 10000 + 1) / 199997 / 1000,
   });
 });
+
+it("uses a legacy numeric ID ahead of creation time at local midnight", () => {
+  const midnight = new Date(2026, 0, 1).getTime();
+  const before = { ...row({ millis: 9000 }, today), id: midnight - 1 };
+  const after = { ...row({ millis: 5000 }, yesterday), id: midnight };
+  // PersistedSolve describes modern string ids. Older local data used epoch milliseconds.
+  const rows = computeDailyStats([before, after] as unknown as Parameters<typeof computeDailyStats>[0], today);
+  expect(rows.map(r => [r.day, r.best])).toEqual([["2026-01-01", 5], ["2025-12-31", 9]]);
+});
