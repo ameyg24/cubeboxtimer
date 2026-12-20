@@ -50,7 +50,23 @@ void check() {
     }
 }
 
+void exhaustive() {
+    cubebox::Flat stream;
+    // Every sequence of seven keys from {0, 1, 2, DNF}, including ties.
+    for (unsigned code = 0; code < (1u << 14); ++code) {
+        stream.reset(5);
+        std::vector<unsigned> ring(5);
+        for (unsigned i = 0; i < 7; ++i) {
+            unsigned key = (code >> (2 * i)) & 3;
+            ring[i % 5] = key == 3 ? UINT32_MAX : key;
+            double actual = stream.push(key, key == 3 ? 2 : 0);
+            assert(actual == (i < 4 ? -1 : reference(ring)));
+        }
+    }
+}
+
 int main() {
     check<cubebox::Rolling>();
     check<cubebox::Flat>();
+    exhaustive();
 }
