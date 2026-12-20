@@ -32,14 +32,19 @@ function compare(label: string, before: () => unknown, after: () => unknown) {
   process.stdout.write(`${label} ms p50/p95/p99: old ${percentiles(samples[0])}, new ${percentiles(samples[1])}\n`);
 }
 
-const solves = history(25000).map((solve, i) => ({
+const data = history(100000).map((solve, i) => ({
   ...solve, id: String(i), cubeDimension: "3x3x3",
   localCreatedAt: Date.UTC(2025, 0, 1) + i * 864000,
 }));
-compare("extrema", () => ({
+for (const n of [255, 256, 25000, 100000]) {
+  const input = data.slice(0, n);
+  compare(`session ${n}`, () => previous.computeSessionStats(input), () => computeSessionStats(input));
+}
+
+const solves = data.slice(0, 25000);
+compare("extrema 25000", () => ({
   bestAo5: averages.bestAverageOfN(solves, 5),
   worstAo5: averages.worstAverageOfN(solves, 5),
   bestAo12: averages.bestAverageOfN(solves, 12),
 }), () => sessionExtremaWasm(solves));
-compare("session", () => previous.computeSessionStats(solves), () => computeSessionStats(solves));
-compare("daily", () => worker.computeDailyStats(solves, 0), () => computeDailyStats(solves, 0));
+compare("daily 25000", () => worker.computeDailyStats(solves, 0), () => computeDailyStats(solves, 0));
