@@ -84,3 +84,13 @@ it("preserves population variance and breaks a streak at the exact mean", () => 
   expect(stats.bestStreak).toBe(2);
   expect(stats.stddevMs).toBe(Math.sqrt(times.reduce((sum, t) => sum + (t - 1) ** 2, 0) / 5));
 });
+
+it("keeps the session and rolling records available on large imports", () => {
+  const solves = Array(200000).fill(s(8000));
+  solves[199999] = plus2(8000);
+  const stats = computeSessionStats(solves);
+  expect(stats.count).toBe(200000);
+  expect(stats.bestStreak).toBe(199999);
+  expect(stats.worst).toEqual({ status: "ok", valueMs: 10000 });
+  expect(stats.bestAo12).toEqual({ status: "ok", valueMs: 8000 });
+});
