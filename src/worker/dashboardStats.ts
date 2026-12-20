@@ -2,7 +2,7 @@
 // Keep each local day's input order. The timestamp fallback comes from
 // the request so replay never reads the system clock.
 
-import { ao5, summarizeSingles } from "../analytics/averages";
+import { ao5, SingleStats } from "../analytics/averages";
 import type { Solve } from "../analytics/types";
 import type { PersistedSolve } from "../storage/types";
 
@@ -25,24 +25,29 @@ export interface DailyStatsRow {
 }
 
 export function computeDailyStats(solvesRaw: PersistedSolve[], now: number): DailyStatsRow[] {
-  const days: Record<string, PersistedSolve[]> = {};
+  const days: Record<string, { count: number; stats: SingleStats; tail: Solve[] }> = {};
   solvesRaw.forEach((s) => {
     const ts = typeof s.id === "number" ? s.id : s.localCreatedAt || now;
     const date = new Date(ts);
     const dayKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-    if (!days[dayKey]) days[dayKey] = [];
-    days[dayKey].push(s);
+    const day = days[dayKey] ??= { count: 0, stats: new SingleStats(), tail: [] };
+    const solve = s as Solve;
+    day.count++;
+    day.stats.push(solve);
+    // Only the most recent five arrivals can affect the final daily ao5.
+    if (day.tail.length === 5) day.tail.shift();
+    day.tail.push(solve);
   });
 
+  if (!solvesRaw.length) return [];
   // Capture the current local timezone once per request, even after travel.
   const formatter = new Intl.DateTimeFormat("en-US", {
     month: "short", day: "numeric", year: "numeric",
   });
   return Object.entries(days)
     .sort(([a], [b]) => b.localeCompare(a))
-    .map(([day, solves]) => {
-      const times = solves as Solve[];
-      const st = summarizeSingles(times);
+    .map(([day, { count, stats, tail }]) => {
+      const st = stats.snapshot();
       const [year, month, dayNum] = day.split("-");
       const dateObj = new Date(parseInt(year), parseInt(month) - 1, parseInt(dayNum));
       // Intl.format throws for invalid dates, unlike toLocaleDateString.
@@ -50,10 +55,10 @@ export function computeDailyStats(solvesRaw: PersistedSolve[], now: number): Dai
       return {
         day,
         label,
-        count: solves.length,
+        count,
         best: toDisplay(st.best),
         mean: toDisplay(st.mean),
-        ao5: toDisplay(ao5(times)),
+        ao5: toDisplay(ao5(tail)),
         dnfCount: st.dnfCount,
       };
     });
