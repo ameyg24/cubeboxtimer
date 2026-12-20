@@ -74,4 +74,9 @@ int main() {
     data = history(capacity + updates);
     for (auto& s : data) s = {8000 + (s.ms % 8) * 100, 0};
     sweep("ties", data);
+
+    // Bursts repeatedly cross the disqualification threshold for short windows.
+    data = history(capacity + updates);
+    for (unsigned i = 0; i < data.size(); ++i) data[i].penalty = i % 1000 < 60 ? 2 : 0;
+    sweep("dnf-bursts", data);
 }
