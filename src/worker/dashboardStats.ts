@@ -34,6 +34,10 @@ export function computeDailyStats(solvesRaw: PersistedSolve[], now: number): Dai
     days[dayKey].push(s);
   });
 
+  // Capture the current local timezone once per request, even after travel.
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    month: "short", day: "numeric", year: "numeric",
+  });
   return Object.entries(days)
     .sort(([a], [b]) => b.localeCompare(a))
     .map(([day, solves]) => {
@@ -41,11 +45,8 @@ export function computeDailyStats(solvesRaw: PersistedSolve[], now: number): Dai
       const st = summarizeSingles(times);
       const [year, month, dayNum] = day.split("-");
       const dateObj = new Date(parseInt(year), parseInt(month) - 1, parseInt(dayNum));
-      const label = dateObj.toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      });
+      // Intl.format throws for invalid dates, unlike toLocaleDateString.
+      const label = Number.isNaN(dateObj.getTime()) ? dateObj.toLocaleDateString("en-US") : formatter.format(dateObj);
       return {
         day,
         label,
