@@ -1,12 +1,14 @@
 import { deepStrictEqual } from "node:assert";
 import { performance } from "node:perf_hooks";
 import { computeSessionStats } from "../src/analytics/sessionStats";
+import { sessionExtremaWasm } from "../src/analytics/rollingWasm";
 import { computeDailyStats } from "../src/worker/dashboardStats";
 import { history } from "./rollingData";
 
 const root = process.env.SESSION_BASELINE;
 if (!root) throw new Error("Run npm run benchmark:session");
 const previous: typeof import("../src/analytics/sessionStats") = await import(`${root}/analytics/sessionStats.ts`);
+const averages: typeof import("../src/analytics/averages") = await import(`${root}/analytics/averages.ts`);
 const worker: typeof import("../src/worker/dashboardStats") = await import(`${root}/worker/dashboardStats.ts`);
 
 function percentiles(samples: number[]) {
@@ -34,5 +36,10 @@ const solves = history(25000).map((solve, i) => ({
   ...solve, id: String(i), cubeDimension: "3x3x3",
   localCreatedAt: Date.UTC(2025, 0, 1) + i * 864000,
 }));
+compare("extrema", () => ({
+  bestAo5: averages.bestAverageOfN(solves, 5),
+  worstAo5: averages.worstAverageOfN(solves, 5),
+  bestAo12: averages.bestAverageOfN(solves, 12),
+}), () => sessionExtremaWasm(solves));
 compare("session", () => previous.computeSessionStats(solves), () => computeSessionStats(solves));
 compare("daily", () => worker.computeDailyStats(solves, 0), () => computeDailyStats(solves, 0));
