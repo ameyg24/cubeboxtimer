@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { history } from "../../../scripts/rollingData";
 import { rollingAverageOfN, rollingReference } from "../averages";
-import { rollingWasm } from "../rollingWasm";
+import { createRollingKernel, rollingWasm } from "../rollingWasm";
 
 describe("C++ rolling averages", () => {
   it.each([5, 12, 50, 100])("matches every seeded ao%i result, including warmup", n => {
@@ -45,5 +45,15 @@ describe("C++ rolling averages", () => {
       vi.unstubAllGlobals();
       vi.resetModules();
     }
+  });
+
+  it("keeps experimental widths outside the browser ABI", () => {
+    const kernel = createRollingKernel(100)!;
+    expect(kernel.reset(101)).toBe(0);
+    expect(kernel.push(1000, 0)).toBe(-3);
+    expect(createRollingKernel(10000)).toBeNull();
+    expect(createRollingKernel(5.5)).toBeNull();
+    expect(kernel.reset(5)).toBe(1);
+    expect(kernel.push(1000, 0)).toBe(-1);
   });
 });
