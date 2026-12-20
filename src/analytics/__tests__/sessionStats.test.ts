@@ -77,3 +77,10 @@ it("counts penalties independently of valid times and resets a streak on invalid
     mean: { status: "ok", valueMs: 501 },
   });
 });
+
+it("preserves population variance and breaks a streak at the exact mean", () => {
+  const times = [0.25, 0.5, 1, 0.25, 3];
+  const stats = computeSessionStats(times.map(s));
+  expect(stats.bestStreak).toBe(2);
+  expect(stats.stddevMs).toBe(Math.sqrt(times.reduce((sum, t) => sum + (t - 1) ** 2, 0) / 5));
+});
