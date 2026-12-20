@@ -29,16 +29,27 @@ public:
         constexpr unsigned dnf = 0xffffffffu;
         if (!width || penalty > 2 || (penalty != 2 && ms > dnf - 2001)) return -3;
         const unsigned value = penalty == 2 ? dnf : ms + penalty * 2000;
-        if (size == width) {
-            unsigned old = lower(ring[slot]);
-            --size;
-            for (unsigned i = old; i < size; ++i) sorted[i] = sorted[i + 1];
+        if (size < width) {
+            const unsigned pos = lower(value);
+            for (unsigned i = size; i > pos; --i) sorted[i] = sorted[i - 1];
+            sorted[pos] = value;
+            ++size;
+        } else if (ring[slot] != value) {
+            // Locate both ranks before eviction. Only the intervening keys
+            // move. A rightward insertion loses one index on removal.
+            const unsigned old = lower(ring[slot]);
+            const unsigned pos = lower(value);
+            if (old < pos) {
+                for (unsigned i = old; i + 1 < pos; ++i) sorted[i] = sorted[i + 1];
+                sorted[pos - 1] = value;
+            } else {
+                for (unsigned i = old; i > pos; --i) sorted[i] = sorted[i - 1];
+                sorted[pos] = value;
+            }
         }
-        unsigned pos = lower(value);
-        for (unsigned i = size; i > pos; --i) sorted[i] = sorted[i - 1];
-        sorted[pos] = ring[slot] = value;
+        ring[slot] = value;
         slot = slot + 1 == width ? 0 : slot + 1;
-        if (++size < width) return -1;
+        if (size < width) return -1;
         const unsigned trim = (width + 19) / 20;
         if (sorted[width - trim - 1] == dnf) return -2;
         unsigned long long sum = 0;
