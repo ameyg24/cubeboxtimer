@@ -1,10 +1,14 @@
 #pragma once
+#include <type_traits>
 
 namespace cubebox {
 // A slot is both the FIFO position and a stable tree node ID. Slot zero
 // represents an empty subtree. Equal times are ordered by slot.
-class Rolling {
-    using Id = unsigned char;
+template<unsigned Capacity>
+class AvlWindow {
+    static_assert(Capacity >= 3 && Capacity <= 65535);
+    // Size and node indices must both represent the full window.
+    using Id = std::conditional_t<(Capacity <= 255), unsigned char, unsigned short>;
     using Sum = unsigned long long;
     static constexpr unsigned dnf = 0xffffffffu;
     struct Node {
@@ -12,8 +16,7 @@ class Rolling {
         unsigned time;
         Id left, right, size, height;
     };
-    static_assert(sizeof(Node) == 16);
-    Node nodes[101]{};
+    Node nodes[Capacity + 1]{};
     Id root{}, cursor{1}, width{}, trim{};
 
     bool before(Id a, Id b) const {
@@ -111,7 +114,7 @@ public:
     bool reset(unsigned n) {
         root = 0;
         cursor = 1;
-        width = n >= 3 && n <= 100 ? n : 0;
+        width = n >= 3 && n <= Capacity ? n : 0;
         trim = (width + 19) / 20;
         return width != 0;
     }
@@ -132,4 +135,6 @@ public:
         return static_cast<double>(high - prefix(trim)) / (end - trim);
     }
 };
+
+using Rolling = AvlWindow<100>;
 }
