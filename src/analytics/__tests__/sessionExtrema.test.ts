@@ -55,3 +55,16 @@ it.each([0.5, -1, 0xffffffff, Infinity, NaN])("rejects a late %s without truncat
   expect(sessionExtremaWasm(solves)).toBeNull();
   expect(computeSessionStats(solves)).toMatchObject(reference(solves));
 });
+
+it("retains session extrema when compilation is blocked", async () => {
+  vi.resetModules();
+  vi.stubGlobal("WebAssembly", undefined);
+  try {
+    const { computeSessionStats: compute } = await import("../sessionStats");
+    const solves = history(300);
+    expect(compute(solves)).toMatchObject(reference(solves));
+  } finally {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  }
+});
