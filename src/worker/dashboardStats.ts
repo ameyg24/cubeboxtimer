@@ -1,10 +1,9 @@
-// Daily aggregation moved verbatim from Dashboard.jsx so the worker can run
-// it off the main thread (measured ~50 ms at the 25K-solve target, on the
-// timer-stop path). Pure: `now` is a parameter, never read from a clock -
-// it is only the fallback timestamp for a solve missing both a numeric id
-// and localCreatedAt, which normal data never is.
+// Daily rows need only scalar counts, singles and the last five solves.
+// Keep each local day's input order. The timestamp fallback comes from
+// the request so replay never reads the system clock.
 
-import { computeSessionStats } from "../analytics";
+import { ao5, summarizeSingles } from "../analytics/averages";
+import type { Solve } from "../analytics/types";
 import type { PersistedSolve } from "../storage/types";
 
 // ok -> seconds, dnf -> "DNF", insufficient -> null.
@@ -38,7 +37,8 @@ export function computeDailyStats(solvesRaw: PersistedSolve[], now: number): Dai
   return Object.entries(days)
     .sort(([a], [b]) => b.localeCompare(a))
     .map(([day, solves]) => {
-      const st = computeSessionStats(solves as never);
+      const times = solves as Solve[];
+      const st = summarizeSingles(times);
       const [year, month, dayNum] = day.split("-");
       const dateObj = new Date(parseInt(year), parseInt(month) - 1, parseInt(dayNum));
       const label = dateObj.toLocaleDateString("en-US", {
@@ -52,7 +52,7 @@ export function computeDailyStats(solvesRaw: PersistedSolve[], now: number): Dai
         count: solves.length,
         best: toDisplay(st.best),
         mean: toDisplay(st.mean),
-        ao5: toDisplay(st.ao5),
+        ao5: toDisplay(ao5(times)),
         dnfCount: st.dnfCount,
       };
     });
