@@ -7,7 +7,9 @@ CubeBox is an offline-first speedcubing performance platform for recording solve
 
 ## C++20 rolling statistics
 
-CubeBox compiles its [rolling statistics engine](cpp/README.md) to WebAssembly for record-history replay. A fixed-size ring buffer and sorted array handle penalties, duplicate times and disqualifications. On 100,000 synthetic solves, the native engine reduced median 100-solve replay time from **72.5 ms to 6.5 ms** versus sorting each window. The WebAssembly implementation matched TypeScript across **399,837 complete windows**. [Reproduce the benchmarks and compare the AVL tree](cpp/README.md#reproduce).
+CubeBox compiles its [rolling statistics engine](cpp/README.md) to WebAssembly for record-history replay. A fixed-size ring buffer and sorted array handle penalties, duplicate times and disqualifications. On 100,000 synthetic solves, the native engine reduced median 100-solve replay time from **70.0 ms to 4.0 ms** versus sorting each window. The WebAssembly implementation matched TypeScript across **399,837 complete windows**. [Reproduce the benchmarks](cpp/README.md#reproduce).
+
+Replacing two array shifts with one cut native CPU cycles per update by **35.3%** on an Apple M4. The updated WebAssembly kernel reduced median 100-solve window replay time by **30.6%** versus the previous binary. [See hardware counters and paired timings](cpp/profiling.md).
 
 The worker keeps four C++ rolling windows alive and receives only changed
 solve ranges for routine updates. In a Node benchmark with 100,000 synthetic
@@ -104,6 +106,9 @@ The app is served at http://localhost:5173 (or the port shown in your terminal).
 | `npm run test:run` | Run the unit test suite (Vitest) |
 | `npm run typecheck` | Type-check the TypeScript sources (`tsc --noEmit`) |
 | `npm run lint` | Run ESLint |
+| `npm run benchmark:crossover` | Compare arrays and AVL trees across 14 window sizes and four input patterns |
+| `npm run benchmark:kernel` | Compare current and prior Wasm results and replay percentiles |
+| `npm run profile:cpp` | Measure process counters for the prior array, updated array and AVL tree |
 | `npm run benchmark:delivery` | Compare snapshot and patch delivery through two worker cores |
 | `npm run benchmark:records` | Compare incremental record updates against full replay and measure cloning separately |
 | `npm run benchmark:models` | Walk-forward model benchmark on a committed sample dataset |
