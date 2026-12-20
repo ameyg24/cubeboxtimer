@@ -208,7 +208,20 @@ void sessionRejection() {
     assert(stats.worst5() == 5000.0 / 3);
 }
 
+void sessionDnfRecovery() {
+    cubebox::SessionExtrema stats;
+    stats.reset();
+    for (int i = 0; i < 12; ++i) assert(stats.push(0, 2));
+    assert(stats.best5() == -1 && stats.worst5() == -1 && stats.best12() == -1);
+    for (int i = 0; i < 11; ++i) assert(stats.push(UINT32_MAX - 2001, 1));
+    const double expected = UINT32_MAX - 1;
+    assert(stats.best5() == expected && stats.worst5() == expected && stats.best12() == expected);
+    for (int i = 0; i < 12; ++i) assert(stats.push(0, 2));
+    assert(stats.best5() == expected && stats.worst5() == expected && stats.best12() == expected);
+}
+
 int main() {
+    sessionDnfRecovery();
     sessionRejection();
     sessionReplay();
     sessionReset();
