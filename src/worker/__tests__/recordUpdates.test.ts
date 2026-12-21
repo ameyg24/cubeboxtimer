@@ -69,3 +69,15 @@ it("checks a single appended duration and never rescans a repeated query", () =>
   expect(checked.mock.calls).toEqual([[1]]);
   expect(first).toEqual(full(input));
 });
+
+it("appends to an earlier flattened session even with an older session after it", () => {
+  const input = rows();
+  input.push(...input.splice(0, 150));
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(150, 0, fresh(300, 3), fresh(300, 2));
+  worker.edit(152, 0, fresh(301));
+  const result = worker.request();
+  expect(checked.mock.calls).toEqual([[3], [2], [1]]);
+  expect(result).toEqual(full(input));
+});
