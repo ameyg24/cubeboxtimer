@@ -31,3 +31,9 @@ it("rejects unsupported milliseconds inside otherwise chronological batches", ()
   change.insert[1].millis = 0xffffffff - 2001;
   expect(chronologicalAppend(change, 10, 10)).toEqual(change.insert);
 });
+
+it("does not treat a replacement or deletion as an append", () => {
+  for (const change of [insert(9, 12), insert(9)]) {
+    expect(chronologicalAppend({ ...change, remove: 1 }, 10, 10)).toBeNull();
+  }
+});
