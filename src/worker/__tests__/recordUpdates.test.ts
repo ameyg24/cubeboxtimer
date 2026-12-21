@@ -125,3 +125,11 @@ it("handles deleting both unconsumed and committed records", () => {
   worker.edit(100, 1);
   worker.check();
 });
+
+it("sorts a tied middle insertion ahead of an earlier patch at the same time", () => {
+  const worker = scenario();
+  worker.edit(300, 0, { ...fresh(400), id: "later-in-array" });
+  worker.edit(4, 0, { ...fresh(400), id: "earlier-in-array" });
+  expect(worker.request()).toMatchObject({ currentRecords: { single: { solveId: "earlier-in-array" } } });
+  worker.check();
+});
