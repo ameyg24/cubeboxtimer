@@ -233,3 +233,17 @@ it("checks only the edited penalty row and no rows on a subsequent undo", () => 
   expect(checked).not.toHaveBeenCalled();
   expect(removed).toEqual(full(input));
 });
+
+it("coalesces suffix replacements inside and before the pending range", () => {
+  const input = rows();
+  const worker = scenario(input);
+  worker.edit(300, 0, fresh(300, 4), fresh(301, 3), fresh(302, 2));
+  worker.edit(301, 2, fresh(305, 1));
+  worker.edit(299, 3, fresh(299, 7), fresh(300, 6));
+  worker.edit(300, 1, fresh(300, 5));
+  worker.edit(301, 0, fresh(301, 4));
+  worker.check();
+  worker.edit(298, 4);
+  worker.edit(298, 0, fresh(298, 1));
+  worker.check();
+});
