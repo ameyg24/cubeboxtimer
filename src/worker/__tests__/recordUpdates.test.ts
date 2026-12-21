@@ -192,3 +192,11 @@ it("does not advance or discard pending work on failed patches", () => {
   expect(checked).not.toHaveBeenCalled();
   expect(result).toEqual(full(input));
 });
+
+it("rechecks a same-size snapshot even when the last solve and every ID match", () => {
+  const input = rows();
+  const worker = scenario(input);
+  worker.edit(300, 0, fresh(300));
+  worker.initialize(input.map((s, i) => i === 10 ? { ...s, millis: 0, penalty: null } : s));
+  worker.check();
+});
