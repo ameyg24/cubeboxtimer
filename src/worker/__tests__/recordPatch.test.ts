@@ -21,3 +21,13 @@ it("validates every timestamp before accepting any part of a batch", () => {
     expect(chronologicalAppend(insert(10, ...times), 10, 10)).toBeNull();
   }
 });
+
+it("rejects unsupported milliseconds inside otherwise chronological batches", () => {
+  const change = insert(10, 11, 12, 13);
+  for (const millis of [-1, NaN, Infinity, 10.5, 0xffffffff - 2000]) {
+    change.insert[1].millis = millis;
+    expect(chronologicalAppend(change, 10, 10)).toBeNull();
+  }
+  change.insert[1].millis = 0xffffffff - 2001;
+  expect(chronologicalAppend(change, 10, 10)).toEqual(change.insert);
+});
