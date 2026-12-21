@@ -144,3 +144,15 @@ it("requires exact ownership before skipping validation of a same-size array", (
   replacement[0].millis = 3;
   expect(cache.compute("A", replacement)).toEqual(full(replacement));
 });
+
+it("isolates repeated owned snapshots from downstream mutation", () => {
+  const cache = createRecordCache();
+  const input = data();
+  const first = cache.computeOwned("A", input);
+  first.history.length = 0;
+  first.currentRecords.single!.valueMs = -1;
+  const second = cache.computeOwned("A", input);
+  expect(second).toEqual(full(input));
+  second.history[0].solveId = "changed";
+  expect(cache.computeOwned("A", input)).toEqual(full(input));
+});
