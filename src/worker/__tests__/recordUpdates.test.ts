@@ -1,0 +1,71 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { history } from "../../../scripts/rollingData";
+import { computeRecordHistory, toChronological } from "../../analytics/records";
+import type { TimedSolve } from "../../analytics/records";
+import type { PersistedSolve } from "../../storage/types";
+import * as wasm from "../../analytics/rollingWasm";
+import { createWorkerCore } from "../analyticsWorkerCore";
+import { MAX_PATCH_ROWS } from "../datasetPatch";
+import { PROTOCOL_VERSION, type SolveChange, type WorkerNode } from "../protocol";
+
+type Row = TimedSolve & PersistedSolve;
+const rows = (count = 300): Row[] => history(count).map((s, i) => ({
+  ...s, id: String(i), localCreatedAt: i, cubeDimension: "A",
+}));
+function fresh(time: number, millis = 1): Row {
+  return { id: "new-" + time, localCreatedAt: time, millis, cubeDimension: "A" };
+}
+const full = (input: Row[]) => computeRecordHistory(toChronological(input));
+
+afterEach(() => vi.restoreAllMocks());
+
+// Keep an independent mutable oracle. Only the worker gets structured clones.
+function scenario(input = rows()) {
+  const core = createWorkerCore();
+  const protocolVersion = PROTOCOL_VERSION;
+  let version = 0;
+  function initialize(next: Row[], other: Row[] = []) {
+    const ack = core.handle(structuredClone({
+      protocolVersion, type: "initialize", datasetVersion: ++version,
+      solvesByEvent: { A: next, B: other }, competitions: [],
+    }));
+    expect(ack).toMatchObject({ type: "result", datasetVersion: version });
+    input = next;
+  }
+  function patch(changes: SolveChange[], baseVersion = version) {
+    return core.handle(structuredClone({
+      protocolVersion, type: "patch", baseVersion, datasetVersion: baseVersion + 1, changes,
+    }));
+  }
+  function edit(start: number, remove: number, ...insert: Row[]) {
+    const ack = patch([{ event: "A", start, remove, insert }]);
+    expect(ack).toMatchObject({ type: "result", datasetVersion: version + 1 });
+    version++;
+    input.splice(start, remove, ...insert);
+  }
+  function request(event = "A", nodes: WorkerNode[] = ["recordHistory"]) {
+    const result = core.handle({
+      protocolVersion, type: "compute", requestId: 1, event, nodes, now: 0, datasetVersion: version,
+    });
+    if (result.type === "error") throw new Error(result.error.message);
+    expect(result.datasetVersion).toBe(version);
+    return result.results.recordHistory;
+  }
+  function check() {
+    expect(request()).toEqual(full(input));
+  }
+  initialize(input);
+  check();
+  return { edit, request, check, initialize, patch };
+}
+
+it("checks a single appended duration and never rescans a repeated query", () => {
+  const input = rows();
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(input.length, 0, fresh(300));
+  const first = worker.request();
+  expect(worker.request()).toEqual(first);
+  expect(checked.mock.calls).toEqual([[1]]);
+  expect(first).toEqual(full(input));
+});
