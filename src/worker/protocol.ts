@@ -140,8 +140,12 @@ export function validateClientMessage(candidate: unknown): ClientMessageValidati
     for (const change of candidate.changes) {
       if (!isPlainObject(change) || typeof change.event !== "string" || !change.event ||
           events.has(change.event) || !isIndex(change.start) || !isIndex(change.remove) ||
-          !Array.isArray(change.insert) || !change.insert.every(isPlainObject)) {
+          !Array.isArray(change.insert)) {
         return { ok: false, reason: "patch requires one valid range per affected event" };
+      }
+      // Array.every skips holes, but the record stream consumes every slot.
+      for (const row of change.insert) {
+        if (!isPlainObject(row)) return { ok: false, reason: "patch requires dense solve rows" };
       }
       events.add(change.event);
     }

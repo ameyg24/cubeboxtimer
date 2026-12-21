@@ -297,3 +297,13 @@ it("matches full replay after seeded bursts of mixed session changes", () => {
     if (i % 3 === 2) worker.check();
   }
 });
+
+it("rejects sparse inserts before changing the owned dataset or queue", () => {
+  const worker = scenario();
+  worker.edit(300, 0, fresh(300));
+  const insert = new Array<Row>(2);
+  insert[1] = fresh(301);
+  expect(worker.patch([{ event: "A", start: 301, remove: 0, insert }]))
+    .toMatchObject({ type: "error", datasetVersion: 2 });
+  worker.check();
+});
