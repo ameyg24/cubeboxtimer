@@ -247,3 +247,13 @@ it("coalesces suffix replacements inside and before the pending range", () => {
   worker.edit(298, 0, fresh(298, 1));
   worker.check();
 });
+
+it("never rewinds by flattened position after a middle insertion", () => {
+  const input = rows();
+  input[299] = fresh(299, 1);
+  const worker = scenario(input);
+  worker.edit(0, 0, fresh(400, 2));
+  worker.edit(300, 1);
+  worker.check();
+  expect(worker.request()).toMatchObject({ currentRecords: { single: { solveId: "new-400" } } });
+});
