@@ -92,3 +92,14 @@ it("drains each accepted append once across skipped versions", () => {
   expect(worker.request("A", ["recordHistory", "recordHistory"])).toEqual(full(input));
   worker.check();
 });
+
+it("preserves queued and committed records through metadata changes", () => {
+  const input = rows();
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(150, 0, fresh(300));
+  for (const i of [149, 150, 151]) worker.edit(i, 1, { ...input[i], reviewed: true });
+  const result = worker.request();
+  expect(checked.mock.calls).toEqual([[1]]);
+  expect(result).toEqual(full(input));
+});
