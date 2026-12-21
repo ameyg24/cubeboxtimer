@@ -133,3 +133,14 @@ it("agrees with full replay after each mutation in a seeded mixed workload", () 
     expect(cache.compute("A", rows), "step " + step).toEqual(full(rows));
   }
 });
+
+it("requires exact ownership before skipping validation of a same-size array", () => {
+  const cache = createRecordCache();
+  const input = data();
+  cache.computeOwned("A", input);
+  const replacement = input.slice();
+  replacement[0] = { ...replacement[0], millis: 1, penalty: null };
+  expect(cache.computeOwned("A", replacement)).toEqual(full(replacement));
+  replacement[0].millis = 3;
+  expect(cache.compute("A", replacement)).toEqual(full(replacement));
+});
