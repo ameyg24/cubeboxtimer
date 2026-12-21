@@ -15,3 +15,9 @@ it("allows equal timestamps within a new batch but respects the prior tie order"
   const tail = insert(10, 10, 10);
   expect(chronologicalAppend(tail, 10, 10)).toEqual(tail.insert);
 });
+
+it("validates every timestamp before accepting any part of a batch", () => {
+  for (const times of [[9, 11], [11, 13, 12], [11, NaN, 13], [11, Infinity]]) {
+    expect(chronologicalAppend(insert(10, ...times), 10, 10)).toBeNull();
+  }
+});
