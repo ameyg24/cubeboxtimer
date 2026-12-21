@@ -113,3 +113,15 @@ it.each([
   worker.edit(301, 0, fresh(301, 2));
   worker.check();
 });
+
+it("handles deleting both unconsumed and committed records", () => {
+  const input = rows();
+  input[100] = fresh(100, 3);
+  const worker = scenario(input);
+  worker.edit(300, 0, fresh(300));
+  worker.edit(300, 1);
+  worker.check();
+  worker.edit(300, 0, fresh(301, 2));
+  worker.edit(100, 1);
+  worker.check();
+});
