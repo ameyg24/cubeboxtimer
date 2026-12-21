@@ -146,3 +146,13 @@ it("discards the queue after a backfill and resumes from the sorted maximum", ()
   expect(checked.mock.calls).toEqual([[1]]);
   expect(result).toEqual(full(input));
 });
+
+it("falls back for fractional imports and can restart after correction", () => {
+  const worker = scenario();
+  worker.edit(300, 0, fresh(300));
+  worker.edit(301, 0, fresh(301, 0.25));
+  worker.check();
+  worker.edit(301, 1, fresh(301, 4));
+  worker.edit(302, 0, fresh(302, 0));
+  worker.check();
+});
