@@ -265,3 +265,14 @@ it("can replace the entire prefix with earlier timestamps and append before a qu
   worker.edit(256, 0, fresh(-1));
   worker.check();
 });
+
+it("uses zero for missing times and replays a change in the sign of zero", () => {
+  const input = rows().map(s => ({ ...s, localCreatedAt: undefined }));
+  const worker = scenario(input);
+  worker.edit(300, 0, fresh(0, 1));
+  worker.check();
+  worker.edit(300, 1, fresh(-0, 1));
+  worker.check();
+  worker.edit(0, 0, { ...fresh(0, 1), id: "first" });
+  worker.check();
+});
