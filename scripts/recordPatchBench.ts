@@ -15,7 +15,7 @@ const sender: typeof import("../src/worker/datasetPatch") =
 
 const event = "3x3x3";
 const warmup = 5;
-const rounds = 101;
+const rounds = 501;
 
 function receiver(make: typeof createWorkerCore, message: typeof datasetMessage) {
   const core = make();
