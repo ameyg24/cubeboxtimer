@@ -102,22 +102,39 @@ time and each aoN window.
 
 The worker keeps one volatile [record cache](../../src/worker/recordCache.ts)
 for an event with 256 or more supported solves. The full, versioned dataset
-remains authoritative. An ordered input needs one validation scan followed
-by an exact prefix comparison on ID, time, penalty and timestamp. Interleaved
-sessions first go through a stable chronological sort. A pure append feeds
-only the suffix into four live C++ windows and updates the single record.
+remains authoritative. A full snapshot requires a validation scan and an
+exact chronological prefix comparison on ID, time, penalty and timestamp.
+Interleaved sessions first go through a stable chronological sort.
 
-An edit, delete or backfill discards PBs starting at the first changed
-position. The worker reconstructs current marks from surviving PBs, seeds
-each window with at most its last n−1 solves (163 pushes total), then replays
-the suffix. Position-based checkpoints handle repeated IDs and timestamps.
-Switching events, removing an event or restarting the worker drops the state.
-Short histories, unsupported times and unavailable Wasm use full replay.
+For a successful patch the worker can often skip both scans. The
+[record update plan](../../src/worker/recordPatch.ts) describes the current
+chronological history as a committed prefix plus at most 1,024 pending rows.
+Only the matching worker-owned array can consume this plan. Multiple updates
+may arrive between record queries. The C++ windows change only on a query.
 
-The cache retains four fields per solve plus a position per PB, with no
-persistent storage. For N ordered solves and P record events a single append
-still costs O(N + P) for validation and the response copy. Only the rolling
-updates are independent of N. Full snapshots also incur a separate O(N) clone cost.
+- For ordered data, a suffix replacement keeps the prefix before the cut.
+  The replacement must be chronological and start no earlier than that prefix ends.
+- Even for interleaved sessions, a new batch later than the current maximum
+  time can append chronologically. A tie with that maximum is safe at the
+  physical end. In the middle, stable sorting may change which solve wins.
+- A metadata edit preserves the plan only if all four record fields still
+  match at every replaced position. Other edits, backfills, nonfinite
+  timestamps or excess pending work require full checking on the next query.
+  A rejected patch changes neither the plan nor the dataset.
+
+On rewind, the worker discards records from the cut, reconstructs marks from
+surviving records, seeds each window with at most its last n−1 solves (163
+pushes total), then replays the suffix. Position-based checkpoints handle
+repeated IDs and timestamps. Switching the requested event, removing an event
+or restarting the worker drops the state. Short histories, unsupported times
+and unavailable Wasm use full replay.
+
+The cache retains four fields per solve plus one position per personal record.
+It references the worker's existing array and queues only bounded extra row
+references. A validated append of K solves takes O(K + P) amortized work for
+record updates and the detached response with P record events. Identifying
+the changed range and copying array references still cost O(N) for N solves.
+See the [paired patch benchmark](worker-delivery.md#record-updates-after-a-patch).
 
 ### Competition performance prediction (`competitionPrediction.ts`)
 

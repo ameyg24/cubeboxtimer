@@ -17,12 +17,12 @@ from **151.3 ms to 10.9 ms** on 100,000 synthetic solves in Node. Each Wasm
 instance now uses one 64 KiB page of linear memory.
 [See the paired benchmark and memory tradeoffs](cpp/session.md).
 
-The worker keeps four C++ rolling windows alive and receives only changed
-solve ranges for routine updates. In a Node benchmark with 100,000 synthetic
-solves, one append took **1.46 ms** at the median for delivery and record
-computation, down from **43.30 ms** with full snapshots.
-[Compare delivery percentiles](docs/architecture/worker-delivery.md) or
-[isolate the record computation](cpp/README.md#incremental-record-benchmark).
+The worker keeps four C++ rolling windows alive across updates. On 100,000
+synthetic solves, skipping redundant history scans cut median time for
+delivery and record computation from **1.21 ms to 0.23 ms** for an ordered
+append and **2.72 ms to 0.31 ms** for an append to an earlier session in
+the flattened list. [Compare 501 paired trials in Node](docs/architecture/worker-delivery.md#record-updates-after-a-patch)
+or [isolate the record computation](cpp/README.md#incremental-record-benchmark).
 
 ## Features
 
