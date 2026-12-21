@@ -276,3 +276,24 @@ it("uses zero for missing times and replays a change in the sign of zero", () =>
   worker.edit(0, 0, { ...fresh(0, 1), id: "first" });
   worker.check();
 });
+
+it("matches full replay after seeded bursts of mixed session changes", () => {
+  const input = rows(420);
+  const worker = scenario(input);
+  for (const [i, solve] of history(360).entries()) {
+    const n = input.length;
+    const index = solve.millis % n;
+    const next = { ...fresh(500 + i), ...solve, id: String(i % 3) };
+    switch (solve.millis % 10) {
+      case 0: worker.edit(index, 1); break;
+      case 1: worker.edit(index, 1, { ...input[index], penalty: "DNF" }); break;
+      case 2: worker.edit(n - 1, 1, { ...input[n - 1], penalty: "+2" }); break;
+      case 3: worker.edit(index, 0, { ...next, localCreatedAt: index }); break;
+      case 4: worker.edit(n - 1, 1); break;
+      case 5: worker.edit(index, 0, next); break;
+      case 6: worker.edit(index, 1, { ...input[index], reviewed: true }); break;
+      default: worker.edit(n, 0, next);
+    }
+    if (i % 3 === 2) worker.check();
+  }
+});
