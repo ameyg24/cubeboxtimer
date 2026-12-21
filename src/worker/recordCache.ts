@@ -3,8 +3,7 @@ import type { TimedSolve } from "../analytics/records";
 import { createRecordStream } from "../analytics/recordStream";
 import { canStream } from "../analytics/rollingWasm";
 import type { SolveChange, SolvesByEvent } from "./protocol";
-import { MAX_PATCH_ROWS } from "./datasetPatch";
-import { chronologicalAppend } from "./recordPatch";
+import { advancePlan, type RecordPlan } from "./recordPatch";
 
 function sameRecordInput(a: TimedSolve, b: TimedSolve) {
   return a.id === b.id && Object.is(a.localCreatedAt, b.localCreatedAt) &&
@@ -25,7 +24,7 @@ function inspect(input: TimedSolve[]) {
     if (!canStream(solve.millis)) supported = false;
     last = time;
   }
-  return { solves: finite && ordered ? input : toChronological(input), supported, finite };
+  return { solves: finite && ordered ? input : toChronological(input), supported, finite, ordered };
 }
 
 // Keep a single event per worker. Full dataset replacement requires exact
@@ -37,7 +36,7 @@ export function createRecordCache() {
 
   // Only the worker owns immutable, structured-cloned snapshots. Bind
   // pending appends to the exact array produced by the last accepted update.
-  let tracked: { rows: TimedSolve[]; pending: TimedSolve[] } | null = null;
+  let tracked: RecordPlan | null = null;
 
   function clear() {
     tracked = null;
@@ -46,7 +45,11 @@ export function createRecordCache() {
     event = undefined;
   }
 
-  function replay(active: NonNullable<typeof stream>, solves: TimedSolve[], start: number) {
+  function replay(active: NonNullable<typeof stream>, prefix: number, solves: TimedSolve[], start: number) {
+    if (prefix < previous.length) {
+      previous.length = prefix;
+      active.rewind(previous);
+    }
     for (let i = start; i < solves.length; i++) {
       const { id, millis, penalty, localCreatedAt } = solves[i];
       // Own only the fields that affect records, never the full storage objects.
@@ -59,13 +62,14 @@ export function createRecordCache() {
 
   function compute(nextEvent: string, input: TimedSolve[], owned = false) {
     if (owned && tracked?.rows === input && stream && event === nextEvent &&
-        previous.length + tracked.pending.length === input.length) {
-      const result = replay(stream, tracked.pending, 0);
+        tracked.prefix + tracked.pending.length === input.length) {
+      const result = replay(stream, tracked.prefix, tracked.pending, 0);
+      tracked.prefix = input.length;
       tracked.pending.length = 0;
       return result;
     }
     tracked = null;
-    const { solves, supported, finite } = inspect(input);
+    const { solves, supported, finite, ordered } = inspect(input);
     if (event !== nextEvent) clear();
     if (solves.length < 256 || !supported) {
       clear();
@@ -78,29 +82,24 @@ export function createRecordCache() {
     let start = 0;
     while (start < previous.length && start < solves.length &&
            sameRecordInput(previous[start], solves[start])) start++;
-    if (start < previous.length) {
-      previous.length = start;
-      stream.rewind(previous);
-    }
-
-    const result = replay(stream, solves, start);
-    if (owned && finite) tracked = { rows: input, pending: [] };
+    const result = replay(stream, start, solves, start);
+    if (owned && finite) tracked = { rows: input, ordered, prefix: input.length, pending: [] };
     return result;
   }
 
-  // Called only after an entire dataset update succeeds. An edit or
-  // snapshot invalidates all queued work until the next exact comparison.
+  // Called only after an entire dataset update succeeds. A snapshot or
+  // unproven change requires an exact comparison at the next query.
   function update(groups: SolvesByEvent, changes?: SolveChange[]) {
     if (event === undefined) return;
     if (!groups[event]?.length) return clear();
-    if (!changes) {
+    if (!changes || groups[event].length < 256) {
       tracked = null;
       return;
     }
     if (!tracked) return;
     const change = changes.find(c => c.event === event);
     if (!change) return;
-    const { rows, pending } = tracked;
+    const { rows } = tracked;
     // Review flags and notes can change on either committed or queued
     // solves. Compare raw positions before interpreting chronological order.
     if (change.remove === change.insert.length &&
@@ -108,19 +107,7 @@ export function createRecordCache() {
       tracked.rows = groups[event] as TimedSolve[];
       return;
     }
-    // Bound work retained when multiple updates arrive between queries.
-    if (pending.length + change.insert.length > MAX_PATCH_ROWS) {
-      tracked = null;
-      return;
-    }
-    const last = pending[pending.length - 1] ?? previous[previous.length - 1];
-    const added = chronologicalAppend(change, rows.length, last.localCreatedAt ?? 0);
-    if (!added) {
-      tracked = null;
-      return;
-    }
-    for (const solve of added) pending.push(solve);
-    tracked.rows = groups[event] as TimedSolve[];
+    if (!advancePlan(tracked, change, groups[event] as TimedSolve[], previous)) tracked = null;
   }
 
   return {
