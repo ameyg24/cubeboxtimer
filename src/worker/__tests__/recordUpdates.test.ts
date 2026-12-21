@@ -156,3 +156,14 @@ it("falls back for fractional imports and can restart after correction", () => {
   worker.edit(302, 0, fresh(302, 0));
   worker.check();
 });
+
+it("never infers chronology from the last row when a timestamp is nonfinite", () => {
+  const input = rows();
+  input[10].localCreatedAt = NaN;
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(5, 0, fresh(500));
+  const result = worker.request();
+  expect(checked).toHaveBeenCalledTimes(input.length);
+  expect(result).toEqual(full(input));
+});
