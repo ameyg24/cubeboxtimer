@@ -54,7 +54,7 @@ function computeNodes(
   const results: Partial<Record<WorkerNode, unknown>> = {};
   for (const node of request.nodes) {
     if (node === "recordHistory") {
-      results.recordHistory ??= records.compute(request.event, solves, true);
+      results.recordHistory ??= records.computeOwned(request.event, solves);
     } else if (isContextNode(node)) {
       results[node] = (ctx as unknown as Record<ContextNode, () => unknown>)[node]();
     } else if (node === "allTimeStats") {

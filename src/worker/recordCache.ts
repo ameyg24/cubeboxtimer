@@ -34,12 +34,12 @@ export function createRecordCache() {
   let previous: TimedSolve[] = [];
   let event: string | undefined;
 
-  // null requires a full check. An empty queue means the owned dataset
-  // already matches the stream. Only worker queries can establish trust.
-  let pending: TimedSolve[] | null = null;
+  // Only the worker owns immutable, structured-cloned snapshots. Bind
+  // pending appends to the exact array produced by the last accepted update.
+  let tracked: { rows: TimedSolve[]; pending: TimedSolve[] } | null = null;
 
   function clear() {
-    pending = null;
+    tracked = null;
     previous = [];
     stream = null;
     event = undefined;
@@ -57,13 +57,13 @@ export function createRecordCache() {
   }
 
   function compute(nextEvent: string, input: TimedSolve[], owned = false) {
-    if (owned && pending && stream && event === nextEvent &&
-        previous.length + pending.length === input.length) {
-      const added = pending;
-      pending = [];
-      return replay(stream, added, 0);
+    if (owned && tracked?.rows === input && stream && event === nextEvent &&
+        previous.length + tracked.pending.length === input.length) {
+      const result = replay(stream, tracked.pending, 0);
+      tracked.pending.length = 0;
+      return result;
     }
-    pending = null;
+    tracked = null;
     const { solves, supported, finite } = inspect(input);
     if (event !== nextEvent) clear();
     if (solves.length < 256 || !supported) {
@@ -83,7 +83,7 @@ export function createRecordCache() {
     }
 
     const result = replay(stream, solves, start);
-    if (owned && finite) pending = [];
+    if (owned && finite) tracked = { rows: input, pending: [] };
     return result;
   }
 
@@ -93,21 +93,27 @@ export function createRecordCache() {
     if (event === undefined) return;
     if (!groups[event]?.length) return clear();
     if (!changes) {
-      pending = null;
+      tracked = null;
       return;
     }
-    if (!pending) return;
+    if (!tracked) return;
     const change = changes.find(c => c.event === event);
     if (!change) return;
-    const length = previous.length + pending.length;
+    const { rows, pending } = tracked;
     const last = pending[pending.length - 1] ?? previous[previous.length - 1];
-    const added = chronologicalAppend(change, length, last.localCreatedAt ?? 0);
+    const added = chronologicalAppend(change, rows.length, last.localCreatedAt ?? 0);
     if (!added || pending.length + added.length > 1024) {
-      pending = null;
+      tracked = null;
       return;
     }
     for (const solve of added) pending.push(solve);
+    tracked.rows = groups[event] as TimedSolve[];
   }
 
-  return { compute, clear, update };
+  return {
+    compute: (key: string, input: TimedSolve[]) => compute(key, input),
+    computeOwned: (key: string, input: TimedSolve[]) => compute(key, input, true),
+    clear,
+    update,
+  };
 }
