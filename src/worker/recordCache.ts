@@ -13,14 +13,16 @@ function sameRecordInput(a: TimedSolve, b: TimedSolve) {
 function inspect(input: TimedSolve[]) {
   let last = -Infinity;
   let ordered = true;
+  let finite = true;
   let supported = true;
   for (const solve of input) {
     const time = solve.localCreatedAt ?? 0;
-    if (!Number.isFinite(time) || time < last) ordered = false;
+    if (!Number.isFinite(time)) finite = false;
+    if (time < last) ordered = false;
     if (!canStream(solve.millis)) supported = false;
     last = time;
   }
-  return { solves: ordered ? input : toChronological(input), supported };
+  return { solves: finite && ordered ? input : toChronological(input), supported, finite };
 }
 
 // Keep a single event per worker. Full dataset replacement requires exact
@@ -34,6 +36,17 @@ export function createRecordCache() {
     previous = [];
     stream = null;
     event = undefined;
+  }
+
+  function replay(active: NonNullable<typeof stream>, solves: TimedSolve[], start: number) {
+    for (let i = start; i < solves.length; i++) {
+      const { id, millis, penalty, localCreatedAt } = solves[i];
+      // Own only the fields that affect records, never the full storage objects.
+      const solve = { id, millis, penalty, localCreatedAt };
+      active.push(solve);
+      previous.push(solve);
+    }
+    return active.snapshot();
   }
 
   function compute(nextEvent: string, input: TimedSolve[]) {
@@ -55,14 +68,7 @@ export function createRecordCache() {
       stream.rewind(previous);
     }
 
-    for (let i = start; i < solves.length; i++) {
-      const { id, millis, penalty, localCreatedAt } = solves[i];
-      // Own only the fields that affect records, never the full storage objects.
-      const solve = { id, millis, penalty, localCreatedAt };
-      stream.push(solve);
-      previous.push(solve);
-    }
-    return stream.snapshot();
+    return replay(stream, solves, start);
   }
 
   // Release a removed event even if the next request asks only for other nodes.
