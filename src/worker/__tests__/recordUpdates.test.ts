@@ -81,3 +81,14 @@ it("appends to an earlier flattened session even with an older session after it"
   expect(checked.mock.calls).toEqual([[3], [2], [1]]);
   expect(result).toEqual(full(input));
 });
+
+it("drains each accepted append once across skipped versions", () => {
+  const input = rows();
+  const worker = scenario(input);
+  for (let i = 0; i < 12; i++) {
+    worker.edit(input.length, 0, fresh(300 + i, 20 - i));
+    if (i % 4 === 0) expect(worker.request("A", ["allTimeStats"])).toBeUndefined();
+  }
+  expect(worker.request("A", ["recordHistory", "recordHistory"])).toEqual(full(input));
+  worker.check();
+});
