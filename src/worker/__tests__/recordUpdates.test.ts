@@ -103,3 +103,13 @@ it("preserves queued and committed records through metadata changes", () => {
   expect(checked.mock.calls).toEqual([[1]]);
   expect(result).toEqual(full(input));
 });
+
+it.each([
+  { id: "corrected" }, { millis: 15000 }, { penalty: "DNF" as const }, { localCreatedAt: 1 },
+])("invalidates a pending record on an edit to %o", patch => {
+  const worker = scenario();
+  worker.edit(300, 0, fresh(300));
+  worker.edit(300, 1, { ...fresh(300), ...patch });
+  worker.edit(301, 0, fresh(301, 2));
+  worker.check();
+});
