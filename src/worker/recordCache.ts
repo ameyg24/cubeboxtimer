@@ -3,6 +3,7 @@ import type { TimedSolve } from "../analytics/records";
 import { createRecordStream } from "../analytics/recordStream";
 import { canStream } from "../analytics/rollingWasm";
 import type { SolveChange, SolvesByEvent } from "./protocol";
+import { MAX_PATCH_ROWS } from "./datasetPatch";
 import { chronologicalAppend } from "./recordPatch";
 
 function sameRecordInput(a: TimedSolve, b: TimedSolve) {
@@ -107,9 +108,14 @@ export function createRecordCache() {
       tracked.rows = groups[event] as TimedSolve[];
       return;
     }
+    // Bound work retained when multiple updates arrive between queries.
+    if (pending.length + change.insert.length > MAX_PATCH_ROWS) {
+      tracked = null;
+      return;
+    }
     const last = pending[pending.length - 1] ?? previous[previous.length - 1];
     const added = chronologicalAppend(change, rows.length, last.localCreatedAt ?? 0);
-    if (!added || pending.length + added.length > 1024) {
+    if (!added) {
       tracked = null;
       return;
     }

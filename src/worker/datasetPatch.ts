@@ -1,6 +1,8 @@
 import { PROTOCOL_VERSION } from "./protocol";
 import type { InitializeMessage, PatchMessage, SolveChange, SolvesByEvent, WorkerDataset } from "./protocol";
 
+export const MAX_PATCH_ROWS = 1024;
+
 // The hook creates new flat arrays but preserves unchanged React row objects.
 // Match positions, including ties and duplicates. IDs alone cannot detect edits.
 export function changedRange(
@@ -35,7 +37,7 @@ export function datasetMessage(
   const names = Object.keys(after.solvesByEvent);
   if (names.length !== Object.keys(before.solvesByEvent).length) return full;
   const changes: SolveChange[] = [];
-  let budget = 1024;
+  let budget = MAX_PATCH_ROWS;
   for (const event of names) {
     if (!Object.prototype.hasOwnProperty.call(before.solvesByEvent, event)) return full;
     const change = changedRange(event, before.solvesByEvent[event], after.solvesByEvent[event], budget);
