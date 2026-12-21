@@ -52,7 +52,7 @@ function percentiles(values: number[]) {
   return [0.5, 0.95, 0.99].map(q => values[Math.ceil(values.length * q) - 1].toFixed(4)).join("/");
 }
 
-function compare(count: number) {
+function compare(count: number, mode: "ordered" | "interleaved") {
   const data = history(count + warmup + rounds).map((s, i) => ({
     ...s, id: String(i), localCreatedAt: i, cubeDimension: event,
   }));
@@ -62,6 +62,12 @@ function compare(count: number) {
   let before: WorkerDataset | null = null;
   for (let step = 0; step <= warmup + rounds; step++) {
     const input = data.slice(0, count + step);
+    // A newer session comes first in flattened order. Each new solve
+    // lands in the middle of that array and at the chronological end.
+    if (mode === "interleaved") {
+      const older = input.splice(0, count / 2);
+      for (const row of older) input.push(row);
+    }
     const next = { solvesByEvent: { [event]: input }, competitions };
     const first = step % 2 ? previous : current;
     const second = step % 2 ? current : previous;
@@ -73,8 +79,9 @@ function compare(count: number) {
     before = next;
   }
   for (const [name, sample] of [["old", previous], ["new", current]] as const) {
-    process.stdout.write(`${count} ${name} ms p50/p95/p99 total ${percentiles(sample.total)} query ${percentiles(sample.query)}\n`);
+    process.stdout.write(`${count} ${mode} ${name} ms p50/p95/p99 total ${percentiles(sample.total)} query ${percentiles(sample.query)}\n`);
   }
 }
 
-for (const n of [1000, 25000, 100000]) compare(n);
+for (const n of [1000, 25000, 100000]) compare(n, "ordered");
+compare(100000, "interleaved");
