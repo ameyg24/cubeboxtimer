@@ -167,3 +167,15 @@ it("never infers chronology from the last row when a timestamp is nonfinite", ()
   expect(checked).toHaveBeenCalledTimes(input.length);
   expect(result).toEqual(full(input));
 });
+
+it.each([MAX_PATCH_ROWS, MAX_PATCH_ROWS + 1])("bounds pending work across %i inserts", n => {
+  const input = rows();
+  const worker = scenario(input);
+  const more = Array.from({ length: n }, (_, i) => fresh(300 + i, n - i));
+  worker.edit(300, 0, ...more.slice(0, 512));
+  worker.edit(812, 0, ...more.slice(512));
+  const checked = vi.spyOn(wasm, "canStream");
+  const result = worker.request();
+  expect(checked).toHaveBeenCalledTimes(n > MAX_PATCH_ROWS ? input.length : 0);
+  expect(result).toEqual(full(input));
+});
