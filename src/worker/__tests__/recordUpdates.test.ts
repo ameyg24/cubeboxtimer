@@ -179,3 +179,16 @@ it.each([MAX_PATCH_ROWS, MAX_PATCH_ROWS + 1])("bounds pending work across %i ins
   expect(checked).toHaveBeenCalledTimes(n > MAX_PATCH_ROWS ? input.length : 0);
   expect(result).toEqual(full(input));
 });
+
+it("does not advance or discard pending work on failed patches", () => {
+  const input = rows();
+  const worker = scenario(input);
+  worker.edit(300, 0, fresh(300));
+  const checked = vi.spyOn(wasm, "canStream");
+  const valid = { event: "A", start: 301, remove: 0, insert: [fresh(301, 0)] };
+  expect(worker.patch([valid], 1)).toMatchObject({ type: "error", datasetVersion: 2 });
+  expect(worker.patch([valid, { ...valid, event: "B" }])).toMatchObject({ type: "error", datasetVersion: 2 });
+  const result = worker.request();
+  expect(checked).not.toHaveBeenCalled();
+  expect(result).toEqual(full(input));
+});
