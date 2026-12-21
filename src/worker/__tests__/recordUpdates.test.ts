@@ -257,3 +257,11 @@ it("never rewinds by flattened position after a middle insertion", () => {
   worker.check();
   expect(worker.request()).toMatchObject({ currentRecords: { single: { solveId: "new-400" } } });
 });
+
+it("can replace the entire prefix with earlier timestamps and append before a query", () => {
+  const worker = scenario();
+  const earlier = rows(256).map((s, i) => ({ ...s, localCreatedAt: i - 500 }));
+  worker.edit(0, 300, ...earlier);
+  worker.edit(256, 0, fresh(-1));
+  worker.check();
+});
