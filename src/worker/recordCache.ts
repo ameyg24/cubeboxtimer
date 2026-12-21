@@ -6,7 +6,7 @@ import type { SolveChange, SolvesByEvent } from "./protocol";
 import { chronologicalAppend } from "./recordPatch";
 
 function sameRecordInput(a: TimedSolve, b: TimedSolve) {
-  return a.id === b.id && a.localCreatedAt === b.localCreatedAt &&
+  return a.id === b.id && Object.is(a.localCreatedAt, b.localCreatedAt) &&
     a.millis === b.millis && a.penalty === b.penalty;
 }
 
@@ -100,6 +100,13 @@ export function createRecordCache() {
     const change = changes.find(c => c.event === event);
     if (!change) return;
     const { rows, pending } = tracked;
+    // Review flags and notes can change on either committed or queued
+    // solves. Compare raw positions before interpreting chronological order.
+    if (change.remove === change.insert.length &&
+        change.insert.every((row, i) => sameRecordInput(rows[change.start + i], row as TimedSolve))) {
+      tracked.rows = groups[event] as TimedSolve[];
+      return;
+    }
     const last = pending[pending.length - 1] ?? previous[previous.length - 1];
     const added = chronologicalAppend(change, rows.length, last.localCreatedAt ?? 0);
     if (!added || pending.length + added.length > 1024) {
