@@ -217,3 +217,19 @@ it("does not leak queued records across event switches or session resets", () =>
   worker.edit(255, 0, fresh(255));
   worker.check();
 });
+
+it("checks only the edited penalty row and no rows on a subsequent undo", () => {
+  const input = rows();
+  input[299] = fresh(299);
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(299, 1, { ...input[299], penalty: "DNF" });
+  const penalized = worker.request();
+  expect(checked.mock.calls).toEqual([[1]]);
+  expect(penalized).toEqual(full(input));
+  checked.mockClear();
+  worker.edit(299, 1);
+  const removed = worker.request();
+  expect(checked).not.toHaveBeenCalled();
+  expect(removed).toEqual(full(input));
+});
