@@ -200,3 +200,20 @@ it("rechecks a same-size snapshot even when the last solve and every ID match", 
   worker.initialize(input.map((s, i) => i === 10 ? { ...s, millis: 0, penalty: null } : s));
   worker.check();
 });
+
+it("does not leak queued records across event switches or session resets", () => {
+  const worker = scenario();
+  const b = rows().reverse();
+  worker.initialize(rows(), b);
+  worker.check();
+  worker.edit(300, 0, fresh(300));
+  expect(worker.request("B")).toEqual(full(b));
+  worker.check();
+  worker.edit(301, 0, fresh(301));
+  worker.edit(0, 302);
+  worker.check();
+  worker.edit(0, 0, ...rows(255));
+  worker.check();
+  worker.edit(255, 0, fresh(255));
+  worker.check();
+});
