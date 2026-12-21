@@ -54,7 +54,7 @@ function computeNodes(
   const results: Partial<Record<WorkerNode, unknown>> = {};
   for (const node of request.nodes) {
     if (node === "recordHistory") {
-      results.recordHistory ??= records.compute(request.event, solves);
+      results.recordHistory ??= records.compute(request.event, solves, true);
     } else if (isContextNode(node)) {
       results[node] = (ctx as unknown as Record<ContextNode, () => unknown>)[node]();
     } else if (node === "allTimeStats") {
@@ -105,7 +105,7 @@ export function createWorkerCore(): WorkerCore {
         } else {
           dataset = { solvesByEvent: message.solvesByEvent, competitions: message.competitions };
         }
-        records.prune(dataset.solvesByEvent);
+        records.update(dataset.solvesByEvent, message.type === "patch" ? message.changes : undefined);
         datasetVersion = message.datasetVersion;
         return {
           protocolVersion: PROTOCOL_VERSION,

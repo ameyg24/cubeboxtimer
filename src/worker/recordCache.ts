@@ -2,6 +2,8 @@ import { computeRecordHistory, toChronological } from "../analytics/records";
 import type { TimedSolve } from "../analytics/records";
 import { createRecordStream } from "../analytics/recordStream";
 import { canStream } from "../analytics/rollingWasm";
+import type { SolveChange, SolvesByEvent } from "./protocol";
+import { chronologicalAppend } from "./recordPatch";
 
 function sameRecordInput(a: TimedSolve, b: TimedSolve) {
   return a.id === b.id && a.localCreatedAt === b.localCreatedAt &&
@@ -32,7 +34,12 @@ export function createRecordCache() {
   let previous: TimedSolve[] = [];
   let event: string | undefined;
 
+  // null requires a full check. An empty queue means the owned dataset
+  // already matches the stream. Only worker queries can establish trust.
+  let pending: TimedSolve[] | null = null;
+
   function clear() {
+    pending = null;
     previous = [];
     stream = null;
     event = undefined;
@@ -49,8 +56,15 @@ export function createRecordCache() {
     return active.snapshot();
   }
 
-  function compute(nextEvent: string, input: TimedSolve[]) {
-    const { solves, supported } = inspect(input);
+  function compute(nextEvent: string, input: TimedSolve[], owned = false) {
+    if (owned && pending && stream && event === nextEvent &&
+        previous.length + pending.length === input.length) {
+      const added = pending;
+      pending = [];
+      return replay(stream, added, 0);
+    }
+    pending = null;
+    const { solves, supported, finite } = inspect(input);
     if (event !== nextEvent) clear();
     if (solves.length < 256 || !supported) {
       clear();
@@ -68,13 +82,32 @@ export function createRecordCache() {
       stream.rewind(previous);
     }
 
-    return replay(stream, solves, start);
+    const result = replay(stream, solves, start);
+    if (owned && finite) pending = [];
+    return result;
   }
 
-  // Release a removed event even if the next request asks only for other nodes.
-  function prune(groups: Record<string, unknown[]>) {
-    if (event !== undefined && !groups[event]?.length) clear();
+  // Called only after an entire dataset update succeeds. An edit or
+  // snapshot invalidates all queued work until the next exact comparison.
+  function update(groups: SolvesByEvent, changes?: SolveChange[]) {
+    if (event === undefined) return;
+    if (!groups[event]?.length) return clear();
+    if (!changes) {
+      pending = null;
+      return;
+    }
+    if (!pending) return;
+    const change = changes.find(c => c.event === event);
+    if (!change) return;
+    const length = previous.length + pending.length;
+    const last = pending[pending.length - 1] ?? previous[previous.length - 1];
+    const added = chronologicalAppend(change, length, last.localCreatedAt ?? 0);
+    if (!added || pending.length + added.length > 1024) {
+      pending = null;
+      return;
+    }
+    for (const solve of added) pending.push(solve);
   }
 
-  return { compute, clear, prune };
+  return { compute, clear, update };
 }
