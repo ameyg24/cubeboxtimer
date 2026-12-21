@@ -133,3 +133,16 @@ it("sorts a tied middle insertion ahead of an earlier patch at the same time", (
   expect(worker.request()).toMatchObject({ currentRecords: { single: { solveId: "earlier-in-array" } } });
   worker.check();
 });
+
+it("discards the queue after a backfill and resumes from the sorted maximum", () => {
+  const input = rows();
+  const worker = scenario(input);
+  worker.edit(1, 0, fresh(800, 4));
+  worker.edit(1, 0, fresh(801, 3), fresh(500, 2));
+  worker.check();
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(1, 0, fresh(802));
+  const result = worker.request();
+  expect(checked.mock.calls).toEqual([[1]]);
+  expect(result).toEqual(full(input));
+});
