@@ -1,0 +1,80 @@
+import { deepStrictEqual } from "node:assert";
+import { performance } from "node:perf_hooks";
+import { computeRecordHistory, toChronological } from "../src/analytics/records";
+import { createWorkerCore } from "../src/worker/analyticsWorkerCore";
+import { datasetMessage } from "../src/worker/datasetPatch";
+import { PROTOCOL_VERSION, type WorkerDataset } from "../src/worker/protocol";
+import { history } from "./rollingData";
+
+const root = process.env.RECORD_BASELINE;
+if (!root) throw new Error("Run npm run benchmark:record-patches");
+const old: typeof import("../src/worker/analyticsWorkerCore") =
+  await import(`${root}/worker/analyticsWorkerCore.ts`);
+const sender: typeof import("../src/worker/datasetPatch") =
+  await import(`${root}/worker/datasetPatch.ts`);
+
+const event = "3x3x3";
+const warmup = 5;
+const rounds = 101;
+
+function receiver(make: typeof createWorkerCore, message: typeof datasetMessage) {
+  const core = make();
+  const total: number[] = [];
+  const query: number[] = [];
+
+  function run(before: WorkerDataset | null, next: WorkerDataset, version: number) {
+    const start = performance.now();
+    const update = message(before, next, version);
+    const ack = core.handle(structuredClone(update));
+    const request = structuredClone({
+      protocolVersion: PROTOCOL_VERSION, type: "compute", requestId: version,
+      datasetVersion: version, event, nodes: ["recordHistory"], now: 0,
+    });
+    const ready = performance.now();
+    const response = core.handle(request);
+    const computed = performance.now();
+    const result = structuredClone(response);
+    const end = performance.now();
+    if (before && update.type !== "patch") throw new Error("expected patch");
+    if (ack.type !== "result" || ack.datasetVersion !== version ||
+        result.type !== "result" || result.datasetVersion !== version) throw new Error("worker failed");
+    if (version > warmup + 1) {
+      total.push(end - start);
+      query.push(computed - ready);
+    }
+    return result;
+  }
+  return { run, total, query };
+}
+
+function percentiles(values: number[]) {
+  values.sort((a, b) => a - b);
+  return [0.5, 0.95, 0.99].map(q => values[Math.ceil(values.length * q) - 1].toFixed(4)).join("/");
+}
+
+function compare(count: number) {
+  const data = history(count + warmup + rounds).map((s, i) => ({
+    ...s, id: String(i), localCreatedAt: i, cubeDimension: event,
+  }));
+  const previous = receiver(old.createWorkerCore, sender.datasetMessage);
+  const current = receiver(createWorkerCore, datasetMessage);
+  const competitions: WorkerDataset["competitions"] = [];
+  let before: WorkerDataset | null = null;
+  for (let step = 0; step <= warmup + rounds; step++) {
+    const input = data.slice(0, count + step);
+    const next = { solvesByEvent: { [event]: input }, competitions };
+    const first = step % 2 ? previous : current;
+    const second = step % 2 ? current : previous;
+    const result = first.run(before, next, step + 1);
+    deepStrictEqual(result, second.run(before, next, step + 1));
+    if (!step || step === warmup + rounds) {
+      deepStrictEqual(result.results.recordHistory, computeRecordHistory(toChronological(input)));
+    }
+    before = next;
+  }
+  for (const [name, sample] of [["old", previous], ["new", current]] as const) {
+    process.stdout.write(`${count} ${name} ms p50/p95/p99 total ${percentiles(sample.total)} query ${percentiles(sample.query)}\n`);
+  }
+}
+
+for (const n of [1000, 25000, 100000]) compare(n);

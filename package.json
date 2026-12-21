@@ -39,6 +39,7 @@
     "test:cpp": "sh cpp/test.sh",
     "benchmark:cpp": "sh cpp/bench.sh",
     "benchmark:records": "vite-node scripts/recordBench.ts",
+    "benchmark:record-patches": "sh scripts/recordPatchBench.sh",
     "benchmark:delivery": "vite-node scripts/deliveryBench.ts",
     "profile:cpp": "sh cpp/profile.sh",
     "benchmark:crossover": "sh cpp/crossover.sh",
