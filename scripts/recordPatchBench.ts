@@ -52,16 +52,22 @@ function percentiles(values: number[]) {
   return [0.5, 0.95, 0.99].map(q => values[Math.ceil(values.length * q) - 1].toFixed(4)).join("/");
 }
 
-function compare(count: number, mode: "ordered" | "interleaved") {
+function compare(count: number, mode: "ordered" | "interleaved" | "review" | "penalty") {
   const data = history(count + warmup + rounds).map((s, i) => ({
-    ...s, id: String(i), localCreatedAt: i, cubeDimension: event,
+    ...s, reviewed: false, id: String(i), localCreatedAt: i, cubeDimension: event,
   }));
   const previous = receiver(old.createWorkerCore, sender.datasetMessage);
   const current = receiver(createWorkerCore, datasetMessage);
   const competitions: WorkerDataset["competitions"] = [];
   let before: WorkerDataset | null = null;
   for (let step = 0; step <= warmup + rounds; step++) {
-    const input = data.slice(0, count + step);
+    const input = data.slice(0, mode === "review" || mode === "penalty" ? count : count + step);
+    if (step && mode === "review") {
+      input[0] = { ...input[0], reviewed: step % 2 === 1 };
+    }
+    if (step && mode === "penalty") {
+      input[count - 1] = { ...input[count - 1], penalty: step % 2 ? "DNF" : "+2" };
+    }
     // A newer session comes first in flattened order. Each new solve
     // lands in the middle of that array and at the chronological end.
     if (mode === "interleaved") {
@@ -85,3 +91,5 @@ function compare(count: number, mode: "ordered" | "interleaved") {
 
 for (const n of [1000, 25000, 100000]) compare(n, "ordered");
 compare(100000, "interleaved");
+compare(100000, "review");
+compare(100000, "penalty");
