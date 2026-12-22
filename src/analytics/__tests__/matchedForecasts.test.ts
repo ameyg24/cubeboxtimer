@@ -18,3 +18,11 @@ it("drops the cold-start competition for all six methods", () => {
     })));
   }
 });
+
+it.each([{ competitionId: "other" }, { date: "1990-01-01" }, { actualAverageMs: 0 }])(
+  "rejects a misaligned target %o even before dropping unavailable forecasts", change => {
+    const metrics = scores();
+    Object.assign(metrics[1].cases[0], change);
+    expect(() => matchedForecasts(metrics)).toThrow(/Misaligned/);
+  }
+);
