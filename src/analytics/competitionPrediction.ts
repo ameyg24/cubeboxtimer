@@ -130,8 +130,13 @@ export function practiceWindows(solves: TimedPracticeSolve[], event: string, day
   if (!Number.isFinite(days) || days < 0 || !orderedPractice(solves)) {
     return (end: number) => computePracticeWindow(solves, event, end, days);
   }
-  let start = 0, stop = 0;
+  let start = 0, stop = 0, lastCutoff = -Infinity;
   return (endMs: number): PracticeWindow => {
+    // A caller revisiting an earlier target must never see later solves.
+    if (!Number.isFinite(endMs) || endMs < lastCutoff) {
+      return computePracticeWindow(solves, event, endMs, days);
+    }
+    lastCutoff = endMs;
     const startMs = endMs - days * MS_PER_DAY;
     while (stop < solves.length && solves[stop].localCreatedAt! < endMs) stop++;
     while (start < stop && solves[start].localCreatedAt! < startMs) start++;

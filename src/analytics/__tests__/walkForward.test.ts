@@ -195,3 +195,11 @@ it.each([254, 256, 1000])("matches the last rolling ao5 when predicting from %i 
     expect(live.recentFormMs).toBe(expected.status === "ok" ? expected.valueMs : null);
   }
 });
+
+it("does not expose later practice when revisiting an earlier cutoff", () => {
+  const input = [1, 2, 3, 4, 5, 6].map(d => solve(d));
+  const read = practiceWindows(input, event, 3);
+  for (const d of [5, 2, 1, NaN, 4, 6, 7]) {
+    expect(read(d * day)).toEqual(computePracticeWindow(input, event, d * day, 3));
+  }
+});
