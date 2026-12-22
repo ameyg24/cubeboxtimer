@@ -142,7 +142,7 @@ export function runBacktest(
         competitionId: target.id,
         date: target.date,
         predictedAverageMs,
-        confidenceRangeMs: prediction.confidenceRangeMs,
+        confidenceRangeMs: prediction.confidenceRangeMs ? [...prediction.confidenceRangeMs] : null,
         actualAverageMs,
         absoluteErrorMs,
         percentErrorPct: (absoluteErrorMs / actualAverageMs) * 100,

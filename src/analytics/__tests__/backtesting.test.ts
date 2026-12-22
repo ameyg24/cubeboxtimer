@@ -302,3 +302,16 @@ describe("runBacktest", () => {
     expect(["low", "medium", "high"]).toContain(c4.confidenceLevelUsed);
   });
 });
+
+it("returns independent confidence intervals for tied targets", () => {
+  const event = "3x3x3";
+  const solves = [1, 21].map(day => ({ millis: 8000, localCreatedAt: day * 86400000 }));
+  const results = [2, 22, 22].map((day, i) => ({
+    id: String(i), event, date: new Date(day * 86400000).toISOString(), averageMs: 9000,
+  }));
+  const { cases } = runBacktest(solves, results, event);
+  expect(cases).toHaveLength(2);
+  const original = cases[1].confidenceRangeMs![0];
+  cases[0].confidenceRangeMs![0] = -1;
+  expect(cases[1].confidenceRangeMs![0]).toBe(original);
+});
