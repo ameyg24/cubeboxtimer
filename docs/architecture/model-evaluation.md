@@ -11,15 +11,16 @@ values (prior competition count, days since the last competition, the
 rule-based model's error on the previous competition). A random
 train/test split would let a model train on the future of the very
 competition it is scored on. Instead, every evaluated competition is
-predicted using only competitions strictly before its date - same-day
-results excluded - and features computed as of that date. The split lives
-in one place (`mlDataset.ts`) and is pinned by leakage tests that corrupt
-future data and assert earlier rows don't move.
+predicted using only competitions strictly before its date - equal timestamps
+excluded - and features computed as of that date. The [walk-forward iterator](../../src/analytics/backtesting.ts)
+groups equal timestamps and delays label updates until every tied target
+has been scored. Tests change future data and verify that earlier
+predictions remain identical.
 
 ## Dataset builder (`mlDataset.ts`)
 
 One deterministic source of truth for model-ready rows: one row per usable
-competition (feature vector as of its date via `buildFeatureVector`,
+competition (feature vector as of its date via `featuresForWindow`,
 official average as the target), the walk-forward cases built from those
 rows, dataset statistics, and a numeric feature-matrix projection in the
 exact column order the models train on (`MODEL_FEATURE_KEYS`).
@@ -50,13 +51,44 @@ identical metrics (`mlEvaluation.ts`: MAE, median AE, RMSE, MAPE, bias).
 
 ## Feature ablation
 
-`runFeatureAblation` re-runs the walk-forward comparison once per feature
-with that column genuinely removed (never zeroed - a zeroed raw value
-would pass through standardization as an off-manifold point). Only ridge
-and k-NN are ablated; the rule-based model and the baselines never read
-the feature vector, so including them would show fake invariance. Read
+`runFeatureAblation` builds the chronological dataset once. Each variant
+removes one column and refits ridge and weighted k-NN from the earlier
+rows in each fold, including recomputing standardization. Baselines and
+the rule predictor are independent of those columns and are skipped. Read
 the deltas directionally: with this few competition labels, small MAE
 differences are noise, and the output deliberately does not rank them.
+
+## Matched synthetic forecasts
+
+Run `npm run benchmark:matched` after `npm ci`. The
+[study](../../scripts/forecastStudy.ts) replays seeds 1 through 1,000
+from the [sample generator](../../scripts/benchmarkData.ts). Each history
+contains 272 practice solves and eight simulated competitions. Models are
+fit separately for each history. No user data or public WCA results enter
+this experiment.
+
+The first competition supplies history and ridge needs two earlier usable
+targets. The [matching step](../../scripts/matchedForecasts.ts) keeps only
+targets with a prediction from every method. That leaves six forecasts per
+history and 6,000 matched targets per method. The application also shows
+each method's available-case metrics, which can have different denominators.
+
+| Method | MAE (ms) | RMSE (ms) | MAPE |
+|---|---:|---:|---:|
+| Historical practice mean | 287.82 | 343.55 | 2.29% |
+| 14-day practice mean | 624.56 | 660.83 | 4.87% |
+| Previous competition | 325.37 | 392.51 | 2.56% |
+| Rule-based | 197.08 | 245.97 | 1.54% |
+| Ridge | 370.96 | 1,331.45 | 2.86% |
+| Weighted k-NN | 593.58 | 627.46 | 4.69% |
+
+Ridge lowered MAE by 40.6% relative to the 14-day mean. The historical
+practice mean and previous competition both beat ridge. Its high RMSE
+also shows sensitivity to large errors. The rule predictor had the lowest
+MAE. All seeds share a gradual improvement trend and an official result
+about 6% slower than the underlying practice level, which favors estimating
+a practice-to-competition adjustment. These simulations test the evaluation
+pipeline and cannot establish accuracy on real competitors.
 
 ## Attribution
 
