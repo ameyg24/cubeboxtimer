@@ -148,3 +148,18 @@ it("matches independent refits with each feature omitted", () => {
     }
   }
 });
+
+it("keeps ordered timestamp reads linear across many competition cutoffs", () => {
+  let reads = 0;
+  const solves = Array.from({ length: 2000 }, (_, i) => ({
+    millis: 10000 + i,
+    get localCreatedAt() {
+      reads++;
+      return i * day;
+    },
+  }));
+  const labels = Array.from({ length: 40 }, (_, i) => result((i + 1) * 50));
+  expect(compareModels(solves, labels, event).metrics[0].evaluatedCount).toBe(39);
+  // Two order checks and three monotone cursors, plus end comparisons.
+  expect(reads).toBeLessThanOrEqual(5 * solves.length + 3 * labels.length);
+});
