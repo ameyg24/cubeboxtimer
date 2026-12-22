@@ -4,12 +4,11 @@
 // it and the official result are known, compute how far off practice was
 // ("the gap"). The average of those gaps is a personal "competition
 // adjustment factor" - applied to current practice data, it becomes the
-// prediction. Built on mean()/rollingAverageOfN()/computeSessionStats()
-// from this module. See docs/architecture/overview.md.
+// prediction. See docs/architecture/overview.md.
 
 import type { Solve } from "./types";
-import { best, mean, rollingAverageOfN } from "./averages";
-import { computeSessionStats } from "./sessionStats";
+import { best, mean } from "./averages";
+import { practiceStats } from "./sessionStats";
 
 export type ConfidenceLevel = "insufficient" | "low" | "medium" | "high";
 
@@ -231,16 +230,14 @@ export function predictCompetitionResult(
   }
 
   const currentWindow = computePracticeWindow(solves, event, now, windowDays);
-  const currentPracticeResult = mean(currentWindow.solves);
+  const currentStats = practiceStats(currentWindow.solves);
+  const currentPracticeResult = currentStats.mean;
   const practiceAverageMs = currentPracticeResult.status === "ok" ? currentPracticeResult.valueMs : null;
 
-  const currentStats = computeSessionStats(currentWindow.solves);
   const practiceConsistencyMs = currentStats.stddevMs;
   const practiceDnfRatePct = currentStats.count > 0 ? (currentStats.dnfCount / currentStats.count) * 100 : null;
 
-  const rollingAo5 = rollingAverageOfN(currentWindow.solves, 5);
-  const lastRolling = rollingAo5.length > 0 ? rollingAo5[rollingAo5.length - 1] : null;
-  const recentFormMs = lastRolling && lastRolling.status === "ok" ? lastRolling.valueMs : null;
+  const recentFormMs = currentStats.ao5.status === "ok" ? currentStats.ao5.valueMs : null;
 
   return {
     event,
