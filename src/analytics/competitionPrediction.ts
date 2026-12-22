@@ -206,9 +206,6 @@ export function predictCompetitionResult(
     });
   }
 
-  const { adjustmentFactorPct, comparisons, variance } = computeAdjustmentFactor(pairs);
-  const confidenceLevel = computeConfidence(comparisons.length, variance);
-
   const currentWindow = computePracticeWindow(solves, event, now, windowDays);
   const currentPracticeResult = mean(currentWindow.solves);
   const practiceAverageMs = currentPracticeResult.status === "ok" ? currentPracticeResult.valueMs : null;
@@ -221,13 +218,23 @@ export function predictCompetitionResult(
   const lastRolling = rollingAo5.length > 0 ? rollingAo5[rollingAo5.length - 1] : null;
   const recentFormMs = lastRolling && lastRolling.status === "ok" ? lastRolling.valueMs : null;
 
-  const shared = {
+  return {
     event,
     practiceAverageMs,
     practiceConsistencyMs,
     recentFormMs,
     practiceDnfRatePct,
     practiceSolveCount: currentWindow.solves.length,
+    ...forecastFromPractice(practiceAverageMs, pairs),
+  };
+}
+
+/** The same adjustment and interval arithmetic for live and historical forecasts. */
+export function forecastFromPractice(practiceAverageMs: number | null, pairs: PracticeVsOfficial[]) {
+  const { adjustmentFactorPct, comparisons, variance } = computeAdjustmentFactor(pairs);
+  const confidenceLevel = computeConfidence(comparisons.length, variance);
+
+  const shared = {
     adjustmentFactorPct,
     competitionsUsed: comparisons.length,
     confidenceLevel,
