@@ -26,3 +26,12 @@ it.each([{ competitionId: "other" }, { date: "1990-01-01" }, { actualAverageMs: 
     expect(() => matchedForecasts(metrics)).toThrow(/Misaligned/);
   }
 );
+
+it("does not pool duplicate method IDs, truncated folds or nonfinite values", () => {
+  const metrics = scores();
+  expect(() => matchedForecasts([...metrics, metrics[0]])).toThrow(/Incompatible/);
+  metrics[0].cases[2].predictedMs = Infinity;
+  expect(() => matchedForecasts(metrics)).toThrow(/Nonfinite/);
+  metrics[1].cases.pop();
+  expect(() => matchedForecasts(metrics)).toThrow(/Incompatible/);
+});
