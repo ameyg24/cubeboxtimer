@@ -5,4 +5,9 @@ tmp=$(mktemp -d "$PWD/.walk-forward.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 git archive "$baseline" src/analytics > "$tmp/source.tar"
 tar -xf "$tmp/source.tar" -C "$tmp"
-WALK_BASELINE="$tmp/src/analytics" vite-node scripts/walkForwardBench.ts
+export WALK_BASELINE="$tmp/src/analytics"
+if [ "${1:-}" = "--verify" ]; then
+  vite-node scripts/verifyForecasts.ts
+else
+  vite-node scripts/walkForwardBench.ts
+fi
