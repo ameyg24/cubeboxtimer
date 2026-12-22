@@ -55,3 +55,11 @@ it("includes the lower bound and excludes all solves exactly at the cutoff", () 
     expect(read(end * day)).toEqual(computePracticeWindow(input, event, end * day, 2));
   }
 });
+
+it.each([0, 0.5, -1, NaN, Infinity])("matches filtered practice for a %s day width", days => {
+  const input = [-2, 0, 0.5, 1, 1.5, 3, 4].map(d => solve(d));
+  const read = practiceWindows(input, event, days);
+  for (const d of [0, 1, 4, 10]) {
+    expect(read(d * day)).toEqual(computePracticeWindow(input, event, d * day, days));
+  }
+});
