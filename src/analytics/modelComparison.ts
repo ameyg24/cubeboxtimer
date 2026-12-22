@@ -16,7 +16,7 @@
 import type { CompetitionResultInput, TimedPracticeSolve } from "./competitionPrediction";
 import { DEFAULT_PRACTICE_WINDOW_DAYS } from "./competitionPrediction";
 import { mean } from "./averages";
-import { prepareEvaluation } from "./mlDataset";
+import { prepareEvaluation, type MlDataset } from "./mlDataset";
 import { computeRegressionMetrics } from "./mlEvaluation";
 import { fitLinearRegression, MODEL_FEATURE_KEYS, predictNearestNeighbor } from "./predictionModels";
 import type { ModelFeatureKey, TrainingRow } from "./predictionModels";
@@ -152,6 +152,14 @@ export function compareModels(
   // that competition's own date (see mlDataset.ts).
   const { dataset, ruleByDate } = prepareEvaluation(solves, results, event, windowDays);
 
+  return scoreModels(dataset, ruleByDate, solves, featureKeys);
+}
+
+function scoreModels(
+  dataset: MlDataset, ruleByDate: ReadonlyMap<number, number | null>,
+  solves: TimedPracticeSolve[], featureKeys: readonly ModelFeatureKey[]
+): ModelComparisonResult {
+  const { event } = dataset;
   const casesByModel: Record<ModelId, ModelCase[]> = {
     "practice-mean": [],
     "practice-window": [],
@@ -275,10 +283,12 @@ export function runFeatureAblation(
   event: string,
   windowDays: number = DEFAULT_PRACTICE_WINDOW_DAYS
 ): FeatureAblationResult {
-  const full = compareModels(allSolvesForEvent, allResultsForEvent, event, windowDays);
+  const solves = Array.isArray(allSolvesForEvent) ? allSolvesForEvent : [];
+  const { dataset, ruleByDate } = prepareEvaluation(solves, allResultsForEvent, event, windowDays);
+  const full = scoreModels(dataset, ruleByDate, solves, MODEL_FEATURE_KEYS);
   const entries = MODEL_FEATURE_KEYS.map((removedFeature) => {
     const keys = MODEL_FEATURE_KEYS.filter((key) => key !== removedFeature);
-    const comparison = compareModels(allSolvesForEvent, allResultsForEvent, event, windowDays, keys);
+    const comparison = scoreModels(dataset, ruleByDate, solves, keys);
     return { removedFeature, metrics: ablationMetrics(comparison) };
   });
   return { event, allFeatures: ablationMetrics(full), entries };
