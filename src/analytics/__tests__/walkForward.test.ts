@@ -83,3 +83,11 @@ it("withholds all tied labels, including equivalent timestamps in different zone
     expect(m.cases[2].predictedMs).toBe(changed.metrics[i].cases[2].predictedMs);
   }
 });
+
+it("does not share feature objects or training arrays between tied examples", () => {
+  const dataset = buildMlDataset([solve(0)], [result(1), result(2), result(2)], event);
+  dataset.rows[1].features.practiceMeanMs = 1;
+  dataset.cases[0].trainingRows.length = 0;
+  expect(dataset.rows[2].features.practiceMeanMs).toBe(10000);
+  expect(dataset.cases[1].trainingRows).toHaveLength(1);
+});
