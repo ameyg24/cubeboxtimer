@@ -109,3 +109,16 @@ it("filters missing and invalid targets before computing the next fold", () => {
   expect(buildMlDataset(input, labels, event, 8).rows.map(r => r.features.priorCompetitionCount))
     .toEqual([0, 1, 2]);
 });
+
+it("keeps cumulative means exact for penalties, fractional times and interrupted chronology", () => {
+  const input = [solve(0, 0.5), { ...solve(1), penalty: "+2" as const },
+    { ...solve(2), penalty: "DNF" as const }, solve(3, 8000.75), solve(4, 2)];
+  for (const solves of [input, [...input].reverse(), [...input, { millis: 8 }]]) {
+    const labels = [1, 2, 2, 3, 4, 5].map(d => result(d));
+    const metric = compareModels(solves, labels, event).metrics.find(m => m.modelId === "practice-mean")!;
+    for (const c of metric.cases) {
+      const m = mean(solves.filter(s => "localCreatedAt" in s && s.localCreatedAt! < Date.parse(c.date)));
+      expect(c.predictedMs).toBe(m.status === "ok" ? m.valueMs : null);
+    }
+  }
+});
