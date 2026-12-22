@@ -163,3 +163,17 @@ it("keeps ordered timestamp reads linear across many competition cutoffs", () =>
   // Two order checks and three monotone cursors, plus end comparisons.
   expect(reads).toBeLessThanOrEqual(5 * solves.length + 3 * labels.length);
 });
+
+it("shares ordered practice windows across every ablated fit", () => {
+  let reads = 0;
+  const solves = Array.from({ length: 1000 }, (_, i) => ({
+    millis: 8000 + i,
+    get localCreatedAt() {
+      reads++;
+      return i * day;
+    },
+  }));
+  const labels = Array.from({ length: 20 }, (_, i) => result((i + 1) * 50));
+  expect(runFeatureAblation(solves, labels, event).entries).toHaveLength(4);
+  expect(reads).toBeLessThanOrEqual(3 * solves.length + 2 * labels.length);
+});
