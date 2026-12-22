@@ -122,3 +122,16 @@ it("keeps cumulative means exact for penalties, fractional times and interrupted
     }
   }
 });
+
+it("keeps all six earlier forecasts unchanged after corrupting future input", () => {
+  const input = history(500).map((s, i) => ({ ...s, localCreatedAt: i * day / 10 }));
+  const labels = [5, 10, 15, 20, 25, 30, 35, 40].map(d => result(d, 9000 + d * 101));
+  const previous = compareModels(input, labels, event);
+  const corrupted = compareModels(
+    input.map(s => s.localCreatedAt >= 25 * day ? { ...s, millis: 0 } : s),
+    labels.map(r => Date.parse(r.date) > 25 * day ? { ...r, averageMs: 1 } : r), event
+  );
+  for (const [i, metric] of previous.metrics.entries()) {
+    expect(corrupted.metrics[i].cases.slice(0, 4)).toEqual(metric.cases.slice(0, 4));
+  }
+});
