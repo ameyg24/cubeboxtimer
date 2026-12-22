@@ -91,3 +91,12 @@ it("does not share feature objects or training arrays between tied examples", ()
   expect(dataset.rows[2].features.practiceMeanMs).toBe(10000);
   expect(dataset.cases[1].trainingRows).toHaveLength(1);
 });
+
+it("uses the last scored tie in stable order and retains its error over empty windows", () => {
+  const input = [solve(0), solve(5), { ...solve(10), penalty: "DNF" as const }, solve(20)];
+  const labels = [result(1), result(6, 12000), result(6, 13000), result(11), result(16), result(21)];
+  const dataset = buildMlDataset(input, labels, event, 2);
+  expect(dataset.rows.map(r => r.features.priorPredictionErrorMs))
+    .toEqual([null, null, null, 3000, 3000, 3000]);
+  checkReplay(input, labels, 2);
+});
