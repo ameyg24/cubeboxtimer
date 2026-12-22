@@ -35,6 +35,7 @@
     "typecheck": "tsc --noEmit",
     "benchmark:models": "vite-node scripts/benchmark.js",
     "benchmark:walk-forward": "sh scripts/walkForwardBench.sh",
+    "benchmark:matched": "vite-node scripts/forecastStudy.ts",
     "build:wasm": "sh cpp/build.sh",
     "benchmark:rolling": "vite-node scripts/rollingBench.ts",
     "test:cpp": "sh cpp/test.sh",
