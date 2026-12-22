@@ -63,3 +63,9 @@ it.each([0, 0.5, -1, NaN, Infinity])("matches filtered practice for a %s day wid
     expect(read(d * day)).toEqual(computePracticeWindow(input, event, d * day, days));
   }
 });
+
+it("retains input order and skips undated solves across session boundaries", () => {
+  const input = history(300).map((s, i) => ({ ...s, localCreatedAt: (i * 29 % 47) * day }));
+  checkReplay([...input, { millis: 1 }, { millis: 1, localCreatedAt: NaN }],
+    [result(7), result(24), result(36), result(49)], 17);
+});
