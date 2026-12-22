@@ -177,3 +177,11 @@ it("shares ordered practice windows across every ablated fit", () => {
   expect(runFeatureAblation(solves, labels, event).entries).toHaveLength(4);
   expect(reads).toBeLessThanOrEqual(3 * solves.length + 2 * labels.length);
 });
+
+it("scores a zero practice mean but excludes it from later adjustment denominators", () => {
+  const solves = [solve(0), solve(8, 0), { ...solve(16), penalty: "DNF" as const }, solve(24)];
+  const labels = [result(1), result(9), result(17), result(25)];
+  const cases = runBacktest(solves, labels, event, 4).cases;
+  expect(cases.map(c => c.predictedAverageMs)).toEqual([0, 10000]);
+  checkReplay(solves, labels, 4);
+});
