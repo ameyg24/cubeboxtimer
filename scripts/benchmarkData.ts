@@ -23,7 +23,15 @@ function lcg(seed: number): () => number {
 }
 
 export function buildSampleData(): { solves: CoachSolve[]; competitionResults: CompetitionResultInput[] } {
-  const rand = lcg(42);
+  return sampleFrom(lcg(42));
+}
+
+/** Vary only the random draws. All histories share the same generating assumptions. */
+export function buildSeededSample(seed: number) {
+  return sampleFrom(lcg(seed));
+}
+
+function sampleFrom(rand: () => number) {
   const solves: CoachSolve[] = [];
   const competitionResults: CompetitionResultInput[] = [];
 
