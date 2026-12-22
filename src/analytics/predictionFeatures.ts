@@ -7,7 +7,6 @@
 
 import type { CompetitionResultInput, TimedPracticeSolve } from "./competitionPrediction";
 import { computePracticeWindow, DEFAULT_PRACTICE_WINDOW_DAYS } from "./competitionPrediction";
-import { ao5, ao12, ao50, best } from "./averages";
 import { computeSessionStats } from "./sessionStats";
 import { runBacktest } from "./backtesting";
 
@@ -73,13 +72,13 @@ export function featuresForWindow(
   const stats = computeSessionStats(solves);
 
   const practiceMeanMs = stats.mean.status === "ok" ? stats.mean.valueMs : null;
-  const ao5Result = ao5(solves);
+  const ao5Result = stats.ao5;
   const practiceAo5Ms = ao5Result.status === "ok" ? ao5Result.valueMs : null;
-  const ao12Result = ao12(solves);
+  const ao12Result = stats.ao12;
   const practiceAo12Ms = ao12Result.status === "ok" ? ao12Result.valueMs : null;
-  const ao50Result = ao50(solves);
+  const ao50Result = stats.ao50;
   const practiceAo50Ms = ao50Result.status === "ok" ? ao50Result.valueMs : null;
-  const bestResult = best(solves);
+  const bestResult = stats.best;
   const practiceBestMs = bestResult.status === "ok" ? bestResult.valueMs : null;
 
   const dnfRatePct = stats.count > 0 ? (stats.dnfCount / stats.count) * 100 : 0;
@@ -92,11 +91,11 @@ export function featuresForWindow(
     daysSincePreviousCompetition = (referenceDateMs - mostRecentMs) / MS_PER_DAY;
   }
   if (priorDates.length >= 2) {
-    const gaps: number[] = [];
+    let gapDays = 0;
     for (let i = 1; i < priorDates.length; i++) {
-      gaps.push((priorDates[i] - priorDates[i - 1]) / MS_PER_DAY);
+      gapDays += (priorDates[i] - priorDates[i - 1]) / MS_PER_DAY;
     }
-    averageCompetitionGapDays = gaps.reduce((a, b) => a + b, 0) / gaps.length;
+    averageCompetitionGapDays = gapDays / (priorDates.length - 1);
   }
 
   return {
