@@ -34,6 +34,7 @@
     "test:run": "vitest run",
     "typecheck": "tsc --noEmit",
     "benchmark:models": "vite-node scripts/benchmark.js",
+    "benchmark:walk-forward": "sh scripts/walkForwardBench.sh",
     "build:wasm": "sh cpp/build.sh",
     "benchmark:rolling": "vite-node scripts/rollingBench.ts",
     "test:cpp": "sh cpp/test.sh",
