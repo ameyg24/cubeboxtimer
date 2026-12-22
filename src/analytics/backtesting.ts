@@ -6,13 +6,12 @@
 // competition happened, using only competitions strictly earlier than it,
 // then compare that simulated prediction to what actually happened.
 //
-// No prediction math is re-implemented here: predictCompetitionResult is
-// called once per competition with `now` pinned to that competition's own
-// date and `pastResultsForEvent` restricted to strictly earlier
-// competitions - the same function, replayed at an earlier point in time.
+// The live and historical paths share forecastFromPractice. Each group
+// of tied targets sees only the practice and labels available at its cutoff.
 
-import type { ConfidenceLevel, CompetitionResultInput, TimedPracticeSolve } from "./competitionPrediction";
-import { DEFAULT_PRACTICE_WINDOW_DAYS, predictCompetitionResult } from "./competitionPrediction";
+import { mean } from "./averages";
+import type { ConfidenceLevel, CompetitionResultInput, PracticeVsOfficial, TimedPracticeSolve } from "./competitionPrediction";
+import { computePracticeWindow, DEFAULT_PRACTICE_WINDOW_DAYS, forecastFromPractice } from "./competitionPrediction";
 import { median } from "./mlEvaluation";
 
 export interface BacktestCase {
@@ -82,19 +81,45 @@ function summarizeBacktest(cases: BacktestCase[]): BacktestSummary {
   };
 }
 
-/**
- * Replays history and scores every eligible competition. A competition is
- * eligible only when predictCompetitionResult, run as of that competition's
- * own date with strictly earlier competitions as its only history, actually
- * produces a numeric prediction - the same "don't fabricate a prediction"
- * rule the live prediction already follows. A competition with no earlier
- * competitions (nothing to learn an adjustment factor from) or no matching
- * practice data at that point in time is simply not included in `cases`.
- *
- * `allSolvesForEvent` should be every known solve for the target event, not
- * just recent ones - early competitions in the backtest need practice
- * windows from far enough back in solve history.
- */
+/** Compute each practice window once and publish labels only after all
+ * forecasts at the same timestamp have been consumed. State is per replay. */
+export function* walkForward(
+  solves: TimedPracticeSolve[],
+  results: CompetitionResultInput[],
+  event: string,
+  windowDays: number
+) {
+  const usable = results.flatMap(r => {
+    const dateMs = Date.parse(r.date);
+    return r.averageMs !== null && Number.isFinite(r.averageMs) && Number.isFinite(dateMs)
+      ? [{ id: r.id, date: r.date, dateMs, averageMs: r.averageMs }] : [];
+  }).sort((a, b) => a.dateMs - b.dateMs);
+
+  const pairs: PracticeVsOfficial[] = [];
+  let priorPredictionErrorMs: number | null = null;
+  for (let start = 0; start < usable.length;) {
+    const cutoff = usable[start].dateMs;
+    let end = start + 1;
+    while (end < usable.length && usable[end].dateMs === cutoff) end++;
+    const targets = usable.slice(start, end);
+    const window = computePracticeWindow(solves, event, cutoff, windowDays);
+    const average = mean(window.solves);
+    const prediction = forecastFromPractice(average.status === "ok" ? average.valueMs : null, pairs);
+    yield { targets, window, prediction, priorPredictionErrorMs };
+
+    for (const target of targets) {
+      if (prediction.predictedAverageMs !== null) {
+        priorPredictionErrorMs = Math.abs(prediction.predictedAverageMs - target.averageMs);
+      }
+      if (average.status === "ok") pairs.push({
+        competitionId: target.id, practiceAverageMs: average.valueMs, officialAverageMs: target.averageMs,
+      });
+    }
+    start = end;
+  }
+}
+
+/** Score every eligible target in stable chronological order. */
 export function runBacktest(
   allSolvesForEvent: TimedPracticeSolve[],
   allResultsForEvent: CompetitionResultInput[],
@@ -103,39 +128,27 @@ export function runBacktest(
 ): BacktestResult {
   const solves = Array.isArray(allSolvesForEvent) ? allSolvesForEvent : [];
   const results = Array.isArray(allResultsForEvent) ? allResultsForEvent : [];
-
-  const usable = results
-    .filter((r) => r.averageMs !== null && Number.isFinite(r.averageMs) && Number.isFinite(Date.parse(r.date)))
-    .map((r) => ({ ...r, dateMs: Date.parse(r.date) }))
-    .sort((a, b) => a.dateMs - b.dateMs);
-
   const cases: BacktestCase[] = [];
+  for (const { targets, prediction } of walkForward(solves, results, event, windowDays)) {
+    const { predictedAverageMs } = prediction;
+    if (predictedAverageMs === null) continue;
+    for (const target of targets) {
+      const actualAverageMs = target.averageMs;
+      const absoluteErrorMs = Math.abs(predictedAverageMs - actualAverageMs);
 
-  for (let i = 0; i < usable.length; i++) {
-    const target = usable[i];
-    // Strictly earlier only - a same-day tie must not count as "prior".
-    const priorResults = usable.slice(0, i).filter((r) => r.dateMs < target.dateMs);
-    if (priorResults.length === 0) continue;
-
-    const prediction = predictCompetitionResult(solves, priorResults, event, target.dateMs, windowDays);
-    if (prediction.predictedAverageMs === null) continue;
-
-    const predictedAverageMs = prediction.predictedAverageMs;
-    const actualAverageMs = target.averageMs as number;
-    const absoluteErrorMs = Math.abs(predictedAverageMs - actualAverageMs);
-
-    cases.push({
-      competitionId: target.id,
-      date: target.date,
-      predictedAverageMs,
-      confidenceRangeMs: prediction.confidenceRangeMs,
-      actualAverageMs,
-      absoluteErrorMs,
-      percentErrorPct: (absoluteErrorMs / actualAverageMs) * 100,
-      biasPct: ((actualAverageMs - predictedAverageMs) / actualAverageMs) * 100,
-      adjustmentFactorPctUsed: prediction.adjustmentFactorPct,
-      confidenceLevelUsed: prediction.confidenceLevel,
-    });
+      cases.push({
+        competitionId: target.id,
+        date: target.date,
+        predictedAverageMs,
+        confidenceRangeMs: prediction.confidenceRangeMs,
+        actualAverageMs,
+        absoluteErrorMs,
+        percentErrorPct: (absoluteErrorMs / actualAverageMs) * 100,
+        biasPct: ((actualAverageMs - predictedAverageMs) / actualAverageMs) * 100,
+        adjustmentFactorPctUsed: prediction.adjustmentFactorPct,
+        confidenceLevelUsed: prediction.confidenceLevel,
+      });
+    }
   }
 
   return { event, cases, summary: summarizeBacktest(cases) };
