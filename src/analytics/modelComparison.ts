@@ -14,9 +14,9 @@
 // predictions only; they never appear in interval calibration.
 
 import type { CompetitionResultInput, TimedPracticeSolve } from "./competitionPrediction";
-import { DEFAULT_PRACTICE_WINDOW_DAYS, predictCompetitionResult } from "./competitionPrediction";
+import { DEFAULT_PRACTICE_WINDOW_DAYS } from "./competitionPrediction";
 import { mean } from "./averages";
-import { buildMlDataset } from "./mlDataset";
+import { prepareEvaluation } from "./mlDataset";
 import { computeRegressionMetrics } from "./mlEvaluation";
 import { fitLinearRegression, MODEL_FEATURE_KEYS, predictNearestNeighbor } from "./predictionModels";
 import type { ModelFeatureKey, TrainingRow } from "./predictionModels";
@@ -150,7 +150,7 @@ export function compareModels(
   // The dataset owns row construction and the walk-forward split - every
   // training row's features were built strictly from what was known as of
   // that competition's own date (see mlDataset.ts).
-  const dataset = buildMlDataset(solves, results, event, windowDays);
+  const { dataset, ruleByDate } = prepareEvaluation(solves, results, event, windowDays);
 
   const casesByModel: Record<ModelId, ModelCase[]> = {
     "practice-mean": [],
@@ -166,13 +166,6 @@ export function compareModels(
       features: r.features,
       actualAverageMs: r.targetAverageMs,
     }));
-    const priorResults: CompetitionResultInput[] = datasetTrainingRows.map((r) => ({
-      id: r.competitionId,
-      date: r.date,
-      event,
-      averageMs: r.targetAverageMs,
-    }));
-
     const pushCase = (modelId: ModelId, predictedMs: number | null) =>
       casesByModel[modelId].push({
         competitionId: target.competitionId,
@@ -189,8 +182,7 @@ export function compareModels(
     // strictly-earlier competition.
     pushCase("last-competition", datasetTrainingRows[datasetTrainingRows.length - 1].targetAverageMs);
 
-    const rulePrediction = predictCompetitionResult(solves, priorResults, event, target.dateMs, windowDays);
-    pushCase("rule-based", rulePrediction.predictedAverageMs);
+    pushCase("rule-based", ruleByDate.get(target.dateMs) ?? null);
 
     const linearFit = fitLinearRegression(trainingRows, featureKeys);
     pushCase("linear-regression", linearFit.predict(target.features));

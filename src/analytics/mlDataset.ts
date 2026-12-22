@@ -51,13 +51,26 @@ export function buildMlDataset(
   event: string,
   windowDays: number = DEFAULT_PRACTICE_WINDOW_DAYS
 ): MlDataset {
+  return prepareEvaluation(allSolvesForEvent, allResultsForEvent, event, windowDays).dataset;
+}
+
+// The rule predictor produces one value per distinct cutoff. Keep it out
+// of the feature matrix and public dataset, and never key it by a solve ID.
+export function prepareEvaluation(
+  allSolvesForEvent: TimedPracticeSolve[],
+  allResultsForEvent: CompetitionResultInput[],
+  event: string,
+  windowDays: number
+) {
+  const ruleByDate = new Map<number, number | null>();
   const solves = Array.isArray(allSolvesForEvent) ? allSolvesForEvent : [];
   const results = Array.isArray(allResultsForEvent) ? allResultsForEvent : [];
 
   const rows: DatasetRow[] = [];
   const cases: WalkForwardCase[] = [];
   const priorDates: number[] = [];
-  for (const { targets, window, priorPredictionErrorMs } of walkForward(solves, results, event, windowDays)) {
+  for (const { targets, window, prediction, priorPredictionErrorMs } of walkForward(solves, results, event, windowDays)) {
+    ruleByDate.set(window.endMs, prediction.predictedAverageMs);
     const features = featuresForWindow(window.solves, window.endMs, priorDates, priorPredictionErrorMs);
     const priorCount = rows.length;
     for (const result of targets) {
@@ -72,7 +85,7 @@ export function buildMlDataset(
   }
 
   const targets = rows.map((r) => r.targetAverageMs);
-  return {
+  const dataset: MlDataset = {
     event,
     rows,
     cases,
@@ -86,6 +99,7 @@ export function buildMlDataset(
       targetMaxMs: targets.length > 0 ? Math.max(...targets) : null,
     },
   };
+  return { dataset, ruleByDate };
 }
 
 export interface FeatureMatrix {
