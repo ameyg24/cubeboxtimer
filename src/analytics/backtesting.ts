@@ -11,7 +11,7 @@
 
 import { mean } from "./averages";
 import type { ConfidenceLevel, CompetitionResultInput, PracticeVsOfficial, TimedPracticeSolve } from "./competitionPrediction";
-import { computePracticeWindow, DEFAULT_PRACTICE_WINDOW_DAYS, forecastFromPractice } from "./competitionPrediction";
+import { practiceWindows, DEFAULT_PRACTICE_WINDOW_DAYS, forecastFromPractice } from "./competitionPrediction";
 import { median } from "./mlEvaluation";
 
 export interface BacktestCase {
@@ -95,6 +95,8 @@ export function* walkForward(
       ? [{ id: r.id, date: r.date, dateMs, averageMs: r.averageMs }] : [];
   }).sort((a, b) => a.dateMs - b.dateMs);
 
+  if (!usable.length) return;
+  const windowAt = practiceWindows(solves, event, windowDays);
   const pairs: PracticeVsOfficial[] = [];
   let priorPredictionErrorMs: number | null = null;
   for (let start = 0; start < usable.length;) {
@@ -102,7 +104,7 @@ export function* walkForward(
     let end = start + 1;
     while (end < usable.length && usable[end].dateMs === cutoff) end++;
     const targets = usable.slice(start, end);
-    const window = computePracticeWindow(solves, event, cutoff, windowDays);
+    const window = windowAt(cutoff);
     const average = mean(window.solves);
     const prediction = forecastFromPractice(average.status === "ok" ? average.valueMs : null, pairs);
     yield { targets, window, prediction, priorPredictionErrorMs };

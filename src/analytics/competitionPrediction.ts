@@ -116,6 +116,30 @@ export function computePracticeWindow(
   return { event, startMs, endMs, solves: windowSolves };
 }
 
+// Ordered histories can advance two cursors across increasing cutoffs.
+// Preserve arrival order on interleaved sessions and undated imports.
+export function orderedPractice(solves: TimedPracticeSolve[]): boolean {
+  let last = -Infinity;
+  for (const { localCreatedAt: time } of solves) {
+    if (typeof time !== "number" || !Number.isFinite(time) || time < last) return false;
+    last = time;
+  }
+  return true;
+}
+
+export function practiceWindows(solves: TimedPracticeSolve[], event: string, days: number) {
+  if (!Number.isFinite(days) || days < 0 || !orderedPractice(solves)) {
+    return (end: number) => computePracticeWindow(solves, event, end, days);
+  }
+  let start = 0, stop = 0;
+  return (endMs: number): PracticeWindow => {
+    const startMs = endMs - days * MS_PER_DAY;
+    while (stop < solves.length && solves[stop].localCreatedAt! < endMs) stop++;
+    while (start < stop && solves[start].localCreatedAt! < startMs) start++;
+    return { event, startMs, endMs, solves: solves.slice(start, stop) };
+  };
+}
+
 /**
  * Averages the historical gap between practice and official results. This
  * *is* the adjustment factor: a plain mean of `(official - practice) /
