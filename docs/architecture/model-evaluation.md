@@ -46,8 +46,8 @@ Weighted k-NN is the natural non-parametric counterpart: "competitions
 where your form looked like this went like this," on the same
 standardized feature space. Both degrade to no-prediction rather than
 fabricating a number, and both are compared against the baselines and the
-rule-based model (`competitionPrediction.ts`) on identical cases with
-identical metrics (`mlEvaluation.ts`: MAE, median AE, RMSE, MAPE, bias).
+rule-based model (`competitionPrediction.ts`) using the same cutoffs and
+metrics (`mlEvaluation.ts`: MAE, median AE, RMSE, MAPE, bias).
 
 ## Feature ablation
 
@@ -57,6 +57,53 @@ rows in each fold, including recomputing standardization. Baselines and
 the rule predictor are independent of those columns and are skipped. Read
 the deltas directionally: with this few competition labels, small MAE
 differences are noise, and the output deliberately does not rank them.
+
+## Walk-forward performance
+
+From a checkout with baseline commit
+[`0909475`](https://github.com/ameyg24/cubeboxtimer/commit/0909475ce5e10922c585a4afefb462847d44a1de)
+in the local Git history, run the following commands. The
+[runner](../../scripts/walkForwardBench.sh) extracts the prior analytics
+code with `git archive` into a temporary directory.
+
+```sh
+npm ci
+npm run benchmark:walk-forward
+npm run verify:forecasts
+```
+
+The [paired benchmark](../../scripts/walkForwardBench.ts) runs both revisions
+in one process on 25,000 ordered synthetic solves (seed 42, 25 per day, including
++2 and DNF penalties). It uses 14-day practice windows and 24 simulated
+competitions spaced 40 days apart, starting at 17,000 ms and increasing by
+10 ms each time. It checks the dataset and backtest for exact equality,
+then checks the full outputs after each pair outside the timed region.
+Each task uses five warm-up pairs and 101 measured pairs, alternating
+execution order and timing each call with `performance.now()`.
+
+Local results on an Apple M4 with Node 24.13.0, in milliseconds per call.
+
+| Task | Prior p50 / p95 / p99 | Updated p50 / p95 / p99 | Median speedup |
+| --- | --- | --- | --- |
+| Six predictors | 197.250 / 207.805 / 217.001 | 3.168 / 3.665 / 3.869 | 62.3× |
+| Feature ablation | 987.786 / 1051.985 / 1313.632 | 3.048 / 3.902 / 4.231 | 324.1× |
+
+The prior code rebuilt backtests for individual rows and repeated the full
+comparison for each ablation. The new pass groups targets by cutoff, reuses
+prior errors and advances two window boundaries through ordered solves.
+Ablation now shares the dataset across five feature sets and refits only
+ridge and k-NN. Unordered or undated histories retain the original filtering
+path to preserve input order. Processing overlapping windows still costs
+time, and total training rows across folds can grow quadratically with
+competition count.
+
+The separate [verification run](../../scripts/verifyForecasts.ts) compared
+1,000 synthetic histories with the baseline. All comparison outputs matched,
+including 42,000 forecast entries counting unavailable predictions.
+These measurements cover analytics only. They exclude storage, worker
+messaging and rendering. Garbage collection and scheduling can affect tail
+latency, especially p99. This experiment measures computation time and
+preservation of outputs. Real-world forecast accuracy remains unmeasured.
 
 ## Matched synthetic forecasts
 

@@ -121,21 +121,24 @@ The app is served at http://localhost:5173 (or the port shown in your terminal).
 
 ## ML Evaluation
 
-CubeBox scores every competition prediction with deterministic walk-forward
-validation: each competition is predicted using only strictly-earlier
-competitions and the practice data that existed at the time.
+CubeBox predicts competition averages using only earlier competition results
+and practice solves available before each cutoff. It compares three baselines
+(all-time practice mean, recent practice mean and last competition), a rule
+based on past competition performance, ridge regression and weighted k-NN.
+The app reports each method's available predictions. The
+[matched benchmark](docs/architecture/model-evaluation.md#matched-synthetic-forecasts)
+scores all six on the same 6,000 simulated targets.
 
-Six predictors are compared on identical cases - three naive baselines
-(Practice Mean, Practice Window Average, Last Competition) and three models
-(Rule-based, Ridge Regression, Weighted k-NN) - with MAE/RMSE/MAPE/bias,
-interval calibration, leave-one-feature-out ablation, and exact per-feature
-prediction decomposition. Methodology and limitations:
-[`docs/architecture/model-evaluation.md`](docs/architecture/model-evaluation.md).
-
-Run it locally against the committed sample fixture:
+In a [local walk-forward benchmark](docs/architecture/model-evaluation.md#walk-forward-performance)
+with 25,000 synthetic solves and 24 competitions, median runtime fell from
+197.25 ms to 3.17 ms for all six predictors and from 987.79 ms to 3.05 ms
+for feature ablation. Predictions stayed identical to the prior implementation.
 
 ```sh
 npm run benchmark:models
+npm run benchmark:matched
+npm run verify:forecasts
+npm run benchmark:walk-forward
 ```
 
 ## Architecture
