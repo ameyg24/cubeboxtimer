@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderBenchmarkReport } from "../benchmarkReport";
 import { MODEL_LABELS } from "../modelComparison";
-import { buildSampleData, SAMPLE_DATA_LABEL, SAMPLE_EVENT } from "../../../scripts/benchmarkData";
+import { buildSampleData, buildSeededSample, SAMPLE_DATA_LABEL, SAMPLE_EVENT } from "../../../scripts/benchmarkData";
 
 const sampleInput = () => {
   const { solves, competitionResults } = buildSampleData();
@@ -55,4 +55,11 @@ describe("renderBenchmarkReport", () => {
   it("the sample fixture itself is deterministic", () => {
     expect(buildSampleData()).toEqual(buildSampleData());
   });
+});
+
+it("retains the original sample as seed 42 without sharing generator state", () => {
+  const first = buildSeededSample(42);
+  expect(buildSeededSample(17)).not.toEqual(first);
+  expect(buildSampleData()).toEqual(first);
+  expect(buildSeededSample(42)).toEqual(first);
 });
