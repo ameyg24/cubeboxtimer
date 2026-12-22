@@ -135,3 +135,16 @@ it("keeps all six earlier forecasts unchanged after corrupting future input", ()
     expect(corrupted.metrics[i].cases.slice(0, 4)).toEqual(metric.cases.slice(0, 4));
   }
 });
+
+it("matches independent refits with each feature omitted", () => {
+  const input = history(460).map((s, i) => ({ ...s, localCreatedAt: i * day / 10 }));
+  const labels = [5, 9, 15, 15, 20, 25, 31, 38, 60].map(d => result(d, 10000 + d * 100));
+  const ablated = runFeatureAblation(input, labels, event, 5);
+  for (const { removedFeature, metrics } of ablated.entries) {
+    const keys = MODEL_FEATURE_KEYS.filter(k => k !== removedFeature);
+    const reference = compareModels(input, labels, event, 5, keys);
+    for (const score of metrics) {
+      expect(reference.metrics.find(m => m.modelId === score.modelId)).toMatchObject(score);
+    }
+  }
+});
