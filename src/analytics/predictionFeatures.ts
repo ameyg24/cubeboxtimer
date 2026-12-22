@@ -60,16 +60,26 @@ export function buildFeatureVector(
     .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
 
   const window = computePracticeWindow(solves, event, referenceDateMs, windowDays);
-  const stats = computeSessionStats(window.solves);
+  const { cases } = runBacktest(solves, priors, event, windowDays);
+  const priorError = cases[cases.length - 1]?.absoluteErrorMs ?? null;
+  return featuresForWindow(window.solves, referenceDateMs, priors.map(r => Date.parse(r.date)), priorError);
+}
+
+/** Internal projection for a window and ordered history already cut off at referenceDateMs. */
+export function featuresForWindow(
+  solves: TimedPracticeSolve[], referenceDateMs: number,
+  priorDates: readonly number[], priorPredictionErrorMs: number | null
+): FeatureVector {
+  const stats = computeSessionStats(solves);
 
   const practiceMeanMs = stats.mean.status === "ok" ? stats.mean.valueMs : null;
-  const ao5Result = ao5(window.solves);
+  const ao5Result = ao5(solves);
   const practiceAo5Ms = ao5Result.status === "ok" ? ao5Result.valueMs : null;
-  const ao12Result = ao12(window.solves);
+  const ao12Result = ao12(solves);
   const practiceAo12Ms = ao12Result.status === "ok" ? ao12Result.valueMs : null;
-  const ao50Result = ao50(window.solves);
+  const ao50Result = ao50(solves);
   const practiceAo50Ms = ao50Result.status === "ok" ? ao50Result.valueMs : null;
-  const bestResult = best(window.solves);
+  const bestResult = best(solves);
   const practiceBestMs = bestResult.status === "ok" ? bestResult.valueMs : null;
 
   const dnfRatePct = stats.count > 0 ? (stats.dnfCount / stats.count) * 100 : 0;
@@ -77,38 +87,31 @@ export function buildFeatureVector(
 
   let daysSincePreviousCompetition: number | null = null;
   let averageCompetitionGapDays: number | null = null;
-  if (priors.length > 0) {
-    const mostRecentMs = Date.parse(priors[priors.length - 1].date);
+  if (priorDates.length > 0) {
+    const mostRecentMs = priorDates[priorDates.length - 1];
     daysSincePreviousCompetition = (referenceDateMs - mostRecentMs) / MS_PER_DAY;
   }
-  if (priors.length >= 2) {
+  if (priorDates.length >= 2) {
     const gaps: number[] = [];
-    for (let i = 1; i < priors.length; i++) {
-      gaps.push((Date.parse(priors[i].date) - Date.parse(priors[i - 1].date)) / MS_PER_DAY);
+    for (let i = 1; i < priorDates.length; i++) {
+      gaps.push((priorDates[i] - priorDates[i - 1]) / MS_PER_DAY);
     }
     averageCompetitionGapDays = gaps.reduce((a, b) => a + b, 0) / gaps.length;
   }
-
-  // Reuses runBacktest rather than re-deriving "what would the rule-based
-  // model have predicted" - the last case it produces over `priors` is, by
-  // construction, the most recent prior competition the model could score.
-  const priorBacktest = runBacktest(solves, priors, event, windowDays);
-  const lastCase = priorBacktest.cases.length > 0 ? priorBacktest.cases[priorBacktest.cases.length - 1] : null;
-  const priorPredictionErrorMs = lastCase ? lastCase.absoluteErrorMs : null;
 
   return {
     practiceMeanMs,
     practiceAo5Ms,
     practiceAo12Ms,
     practiceAo50Ms,
-    practiceCount: window.solves.length,
+    practiceCount: solves.length,
     practiceStddevMs: stats.stddevMs,
     dnfRatePct,
     plus2RatePct,
     practiceBestMs,
     daysSincePreviousCompetition,
     averageCompetitionGapDays,
-    priorCompetitionCount: priors.length,
+    priorCompetitionCount: priorDates.length,
     priorPredictionErrorMs,
   };
 }
