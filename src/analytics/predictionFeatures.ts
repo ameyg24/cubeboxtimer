@@ -7,7 +7,7 @@
 
 import type { CompetitionResultInput, TimedPracticeSolve } from "./competitionPrediction";
 import { computePracticeWindow, DEFAULT_PRACTICE_WINDOW_DAYS } from "./competitionPrediction";
-import { computeSessionStats } from "./sessionStats";
+import { practiceStats } from "./sessionStats";
 import { runBacktest } from "./backtesting";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -69,7 +69,7 @@ export function featuresForWindow(
   solves: TimedPracticeSolve[], referenceDateMs: number,
   priorDates: readonly number[], priorPredictionErrorMs: number | null
 ): FeatureVector {
-  const stats = computeSessionStats(solves);
+  const stats = practiceStats(solves);
 
   const practiceMeanMs = stats.mean.status === "ok" ? stats.mean.valueMs : null;
   const ao5Result = stats.ao5;

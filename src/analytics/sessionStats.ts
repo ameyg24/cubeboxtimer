@@ -56,9 +56,8 @@ function historicalExtrema(solves: Solve[]) {
   };
 }
 
-export function computeSessionStats(solvesRaw: Solve[]): SessionStats {
-  const solves = Array.isArray(solvesRaw) ? solvesRaw : [];
-
+/** Forecasting needs current form and dispersion, without historical records. */
+export function practiceStats(solves: Solve[]) {
   const singles = summarizeSingles(solves);
   let stddevMs: number | null = null;
   let bestStreak = 0;
@@ -83,15 +82,20 @@ export function computeSessionStats(solvesRaw: Solve[]): SessionStats {
   return {
     count: solves.length,
     ...singles,
-    mo3: mo3(solves),
     ao5: ao5(solves),
     ao12: ao12(solves),
     ao50: ao50(solves),
-    ao100: ao100(solves),
-
-    ...historicalExtrema(solves),
-
     stddevMs,
     bestStreak,
+  };
+}
+
+export function computeSessionStats(solvesRaw: Solve[]): SessionStats {
+  const solves = Array.isArray(solvesRaw) ? solvesRaw : [];
+  return {
+    ...practiceStats(solves),
+    mo3: mo3(solves),
+    ao100: ao100(solves),
+    ...historicalExtrema(solves),
   };
 }
