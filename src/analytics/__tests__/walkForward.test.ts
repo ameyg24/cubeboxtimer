@@ -100,3 +100,12 @@ it("uses the last scored tie in stable order and retains its error over empty wi
     .toEqual([null, null, null, 3000, 3000, 3000]);
   checkReplay(input, labels, 2);
 });
+
+it("filters missing and invalid targets before computing the next fold", () => {
+  const input = [solve(0), solve(10), solve(20)];
+  const labels = [result(1), result(4, null), result(5, Infinity),
+    { ...result(7), date: "invalid" }, result(11), result(21)];
+  checkReplay(input, labels, 8);
+  expect(buildMlDataset(input, labels, event, 8).rows.map(r => r.features.priorCompetitionCount))
+    .toEqual([0, 1, 2]);
+});
