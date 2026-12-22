@@ -69,3 +69,17 @@ it("retains input order and skips undated solves across session boundaries", () 
   checkReplay([...input, { millis: 1 }, { millis: 1, localCreatedAt: NaN }],
     [result(7), result(24), result(36), result(49)], 17);
 });
+
+it("withholds all tied labels, including equivalent timestamps in different zones", () => {
+  const input = [0, 1, 2, 3].map(d => solve(d));
+  const tied = { ...result(3, 8000), date: "1970-01-03T19:00:00-05:00" };
+  const labels = [result(1), result(2), result(3), tied, result(4)];
+  const dataset = buildMlDataset(input, labels, event);
+  expect(dataset.cases.map(c => c.trainingRows.length)).toEqual([1, 2, 2, 4]);
+  expect(dataset.rows[2].features).toEqual(dataset.rows[3].features);
+  const baseline = compareModels(input, labels, event);
+  const changed = compareModels(input, labels.map((r, i) => i === 2 ? { ...r, averageMs: 90000 } : r), event);
+  for (const [i, m] of baseline.metrics.entries()) {
+    expect(m.cases[2].predictedMs).toBe(changed.metrics[i].cases[2].predictedMs);
+  }
+});
