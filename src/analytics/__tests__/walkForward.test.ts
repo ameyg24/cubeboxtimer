@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { history } from "../../../scripts/rollingData";
-import { mean } from "../averages";
+import { mean, rollingAverageOfN } from "../averages";
 import { runBacktest } from "../backtesting";
 import {
   computePracticeWindow, practiceWindows, predictCompetitionResult,
@@ -184,4 +184,14 @@ it("scores a zero practice mean but excludes it from later adjustment denominato
   const cases = runBacktest(solves, labels, event, 4).cases;
   expect(cases.map(c => c.predictedAverageMs)).toEqual([0, 10000]);
   checkReplay(solves, labels, 4);
+});
+
+it.each([254, 256, 1000])("matches the last rolling ao5 when predicting from %i solves", n => {
+  const input = history(n).map((s, i) => ({ ...s, localCreatedAt: i }));
+  for (const disqualified of [0, 1, 2]) {
+    if (disqualified) input[n - disqualified].penalty = "DNF";
+    const expected = rollingAverageOfN(input, 5)[n - 1];
+    const live = predictCompetitionResult(input, [], event, day);
+    expect(live.recentFormMs).toBe(expected.status === "ok" ? expected.valueMs : null);
+  }
 });
