@@ -16,7 +16,7 @@
 import type { CompetitionResultInput, TimedPracticeSolve } from "./competitionPrediction";
 import { DEFAULT_PRACTICE_WINDOW_DAYS } from "./competitionPrediction";
 import { mean } from "./averages";
-import { prepareEvaluation, type MlDataset } from "./mlDataset";
+import { prepareEvaluation, type MlDataset, type WalkForwardCase } from "./mlDataset";
 import { computeRegressionMetrics } from "./mlEvaluation";
 import { fitLinearRegression, MODEL_FEATURE_KEYS, predictNearestNeighbor } from "./predictionModels";
 import type { ModelFeatureKey, TrainingRow } from "./predictionModels";
@@ -152,35 +152,18 @@ export function compareModels(
   // that competition's own date (see mlDataset.ts).
   const { dataset, ruleByDate } = prepareEvaluation(solves, results, event, windowDays);
 
-  return scoreModels(dataset, ruleByDate, solves, featureKeys);
-}
-
-function scoreModels(
-  dataset: MlDataset, ruleByDate: ReadonlyMap<number, number | null>,
-  solves: TimedPracticeSolve[], featureKeys: readonly ModelFeatureKey[]
-): ModelComparisonResult {
-  const { event } = dataset;
+  const statistical = fitWalkForward(dataset, featureKeys);
   const casesByModel: Record<ModelId, ModelCase[]> = {
     "practice-mean": [],
     "practice-window": [],
     "last-competition": [],
     "rule-based": [],
-    "linear-regression": [],
-    "nearest-neighbor": [],
+    ...statistical,
   };
 
   for (const { target, trainingRows: datasetTrainingRows } of dataset.cases) {
-    const trainingRows: TrainingRow[] = datasetTrainingRows.map((r) => ({
-      features: r.features,
-      actualAverageMs: r.targetAverageMs,
-    }));
     const pushCase = (modelId: ModelId, predictedMs: number | null) =>
-      casesByModel[modelId].push({
-        competitionId: target.competitionId,
-        date: target.date,
-        actualAverageMs: target.targetAverageMs,
-        predictedMs,
-      });
+      casesByModel[modelId].push(modelCase(target, predictedMs));
 
     pushCase("practice-mean", practiceMeanBefore(solves, target.dateMs));
     // The rule-based model's own practice window, without its competition
@@ -191,11 +174,6 @@ function scoreModels(
     pushCase("last-competition", datasetTrainingRows[datasetTrainingRows.length - 1].targetAverageMs);
 
     pushCase("rule-based", ruleByDate.get(target.dateMs) ?? null);
-
-    const linearFit = fitLinearRegression(trainingRows, featureKeys);
-    pushCase("linear-regression", linearFit.predict(target.features));
-
-    pushCase("nearest-neighbor", predictNearestNeighbor(trainingRows, target.features, undefined, featureKeys));
   }
 
   const metrics = MODEL_ORDER.map((modelId) => summarize(modelId, casesByModel[modelId]));
@@ -255,9 +233,34 @@ export interface FeatureAblationResult {
 
 const ABLATED_MODEL_IDS = ["linear-regression", "nearest-neighbor"] as const;
 
-function ablationMetrics(comparison: ModelComparisonResult): AblationModelMetrics[] {
+// Fit only the two feature-consuming models. Each fold gets independent
+// normalization and training, including on every ablated projection.
+function fitWalkForward(dataset: MlDataset, featureKeys: readonly ModelFeatureKey[]) {
+  const cases: Record<typeof ABLATED_MODEL_IDS[number], ModelCase[]> = {
+    "linear-regression": [],
+    "nearest-neighbor": [],
+  };
+  for (const { target, trainingRows: datasetTrainingRows } of dataset.cases) {
+    const trainingRows: TrainingRow[] = datasetTrainingRows.map((r) => ({
+      features: r.features,
+      actualAverageMs: r.targetAverageMs,
+    }));
+    const ridge = fitLinearRegression(trainingRows, featureKeys);
+    cases["linear-regression"].push(modelCase(target, ridge.predict(target.features)));
+    const nearest = predictNearestNeighbor(trainingRows, target.features, undefined, featureKeys);
+    cases["nearest-neighbor"].push(modelCase(target, nearest));
+  }
+  return cases;
+}
+
+function modelCase(target: WalkForwardCase["target"], predictedMs: number | null): ModelCase {
+  return { competitionId: target.competitionId, date: target.date, actualAverageMs: target.targetAverageMs, predictedMs };
+}
+
+function ablationMetrics(dataset: MlDataset, keys: readonly ModelFeatureKey[]): AblationModelMetrics[] {
+  const cases = fitWalkForward(dataset, keys);
   return ABLATED_MODEL_IDS.map((modelId) => {
-    const m = comparison.metrics.find((x) => x.modelId === modelId) as ModelMetrics;
+    const m = summarize(modelId, cases[modelId]);
     return {
       modelId,
       label: m.label,
@@ -283,13 +286,11 @@ export function runFeatureAblation(
   event: string,
   windowDays: number = DEFAULT_PRACTICE_WINDOW_DAYS
 ): FeatureAblationResult {
-  const solves = Array.isArray(allSolvesForEvent) ? allSolvesForEvent : [];
-  const { dataset, ruleByDate } = prepareEvaluation(solves, allResultsForEvent, event, windowDays);
-  const full = scoreModels(dataset, ruleByDate, solves, MODEL_FEATURE_KEYS);
+  const { dataset } = prepareEvaluation(allSolvesForEvent, allResultsForEvent, event, windowDays);
+  const allFeatures = ablationMetrics(dataset, MODEL_FEATURE_KEYS);
   const entries = MODEL_FEATURE_KEYS.map((removedFeature) => {
     const keys = MODEL_FEATURE_KEYS.filter((key) => key !== removedFeature);
-    const comparison = scoreModels(dataset, ruleByDate, solves, keys);
-    return { removedFeature, metrics: ablationMetrics(comparison) };
+    return { removedFeature, metrics: ablationMetrics(dataset, keys) };
   });
-  return { event, allFeatures: ablationMetrics(full), entries };
+  return { event, allFeatures, entries };
 }
