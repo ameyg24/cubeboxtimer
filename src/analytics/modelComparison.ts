@@ -14,8 +14,8 @@
 // predictions only; they never appear in interval calibration.
 
 import type { CompetitionResultInput, TimedPracticeSolve } from "./competitionPrediction";
-import { DEFAULT_PRACTICE_WINDOW_DAYS } from "./competitionPrediction";
-import { mean } from "./averages";
+import { DEFAULT_PRACTICE_WINDOW_DAYS, orderedPractice } from "./competitionPrediction";
+import { SingleStats } from "./averages";
 import { prepareEvaluation, type MlDataset, type WalkForwardCase } from "./mlDataset";
 import { computeRegressionMetrics } from "./mlEvaluation";
 import { fitLinearRegression, MODEL_FEATURE_KEYS, predictNearestNeighbor } from "./predictionModels";
@@ -121,12 +121,25 @@ function pickBestModel(metrics: ModelMetrics[]): ModelId | null {
 
 // All-history practice mean as of the target date - the most naive
 // baseline: "predict what you average in practice, full stop."
-function practiceMeanBefore(solves: TimedPracticeSolve[], dateMs: number): number | null {
-  const prior = solves.filter(
-    (s) => typeof s.localCreatedAt === "number" && (s.localCreatedAt as number) < dateMs
-  );
-  const result = mean(prior);
-  return result.status === "ok" ? result.valueMs : null;
+function practiceBaseline(solves: TimedPracticeSolve[]) {
+  const ordered = orderedPractice(solves);
+  const cumulative = new SingleStats();
+  let cursor = 0;
+  return (cutoff: number) => {
+    const totals = ordered ? cumulative : new SingleStats();
+    if (ordered) {
+      while (cursor < solves.length && solves[cursor].localCreatedAt! < cutoff) {
+        totals.push(solves[cursor++]);
+      }
+    } else {
+      // Preserve floating-point summation order for unsorted imports.
+      for (const solve of solves) {
+        if (typeof solve.localCreatedAt === "number" && solve.localCreatedAt < cutoff) totals.push(solve);
+      }
+    }
+    const result = totals.snapshot().mean;
+    return result.status === "ok" ? result.valueMs : null;
+  };
 }
 
 /**
@@ -153,6 +166,7 @@ export function compareModels(
   const { dataset, ruleByDate } = prepareEvaluation(solves, results, event, windowDays);
 
   const statistical = fitWalkForward(dataset, featureKeys);
+  const practiceMeanBefore = practiceBaseline(solves);
   const casesByModel: Record<ModelId, ModelCase[]> = {
     "practice-mean": [],
     "practice-window": [],
@@ -165,7 +179,7 @@ export function compareModels(
     const pushCase = (modelId: ModelId, predictedMs: number | null) =>
       casesByModel[modelId].push(modelCase(target, predictedMs));
 
-    pushCase("practice-mean", practiceMeanBefore(solves, target.dateMs));
+    pushCase("practice-mean", practiceMeanBefore(target.dateMs));
     // The rule-based model's own practice window, without its competition
     // adjustment - already on the dataset row.
     pushCase("practice-window", target.features.practiceMeanMs);
