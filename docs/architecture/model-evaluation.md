@@ -124,7 +124,7 @@ each method's available-case metrics, which can have different denominators.
 |---|---:|---:|---:|
 | Historical practice mean | 287.82 | 343.55 | 2.29% |
 | 14-day practice mean | 624.56 | 660.83 | 4.87% |
-| Previous competition | 325.37 | 392.51 | 2.56% |
+| Previous competition | 325.37 | 377.13 | 2.56% |
 | Rule-based | 197.08 | 245.97 | 1.54% |
 | Ridge | 370.96 | 1,331.45 | 2.86% |
 | Weighted k-NN | 593.58 | 627.46 | 4.69% |
