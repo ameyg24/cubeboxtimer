@@ -1,18 +1,12 @@
 // CubeBox analytics - model-ready dataset builder (pure).
 //
-// The single source of truth for how competition history becomes training
-// data: one row per usable competition (feature vector as of that
-// competition's date, official average as the target), plus the
-// walk-forward cases the models are evaluated on. Feature engineering is
-// buildFeatureVector, unchanged - this module only decides which rows
-// exist and what each row was allowed to see. The leakage rule lives here
-// once: a row's features use only strictly-earlier competitions (same-day
-// ties excluded), and buildFeatureVector re-enforces the date cutoff
-// internally on top of that.
+// walkForward prepares one cutoff at a time. Tied targets are projected
+// from identical evidence before any of them enter the training history.
 
 import type { CompetitionResultInput, TimedPracticeSolve } from "./competitionPrediction";
 import { DEFAULT_PRACTICE_WINDOW_DAYS } from "./competitionPrediction";
-import { buildFeatureVector } from "./predictionFeatures";
+import { walkForward } from "./backtesting";
+import { featuresForWindow } from "./predictionFeatures";
 import type { FeatureVector } from "./predictionFeatures";
 import { MODEL_FEATURE_KEYS, toModelVector } from "./predictionModels";
 
@@ -60,24 +54,21 @@ export function buildMlDataset(
   const solves = Array.isArray(allSolvesForEvent) ? allSolvesForEvent : [];
   const results = Array.isArray(allResultsForEvent) ? allResultsForEvent : [];
 
-  const usable = results
-    .filter((r) => r.averageMs !== null && Number.isFinite(r.averageMs) && Number.isFinite(Date.parse(r.date)))
-    .map((r) => ({ ...r, dateMs: Date.parse(r.date) }))
-    .sort((a, b) => a.dateMs - b.dateMs);
-
-  const rows: DatasetRow[] = usable.map((r, i) => ({
-    competitionId: r.id,
-    date: r.date,
-    dateMs: r.dateMs,
-    features: buildFeatureVector(solves, event, r.dateMs, usable.slice(0, i), windowDays),
-    targetAverageMs: r.averageMs as number,
-  }));
-
+  const rows: DatasetRow[] = [];
   const cases: WalkForwardCase[] = [];
-  for (const target of rows) {
-    const trainingRows = rows.filter((r) => r.dateMs < target.dateMs);
-    if (trainingRows.length === 0) continue;
-    cases.push({ target, trainingRows });
+  const priorDates: number[] = [];
+  for (const { targets, window, priorPredictionErrorMs } of walkForward(solves, results, event, windowDays)) {
+    const features = featuresForWindow(window.solves, window.endMs, priorDates, priorPredictionErrorMs);
+    const priorCount = rows.length;
+    for (const result of targets) {
+      const target = {
+        competitionId: result.id, date: result.date, dateMs: result.dateMs,
+        targetAverageMs: result.averageMs, features: { ...features },
+      };
+      if (priorCount > 0) cases.push({ target, trainingRows: rows.slice(0, priorCount) });
+      rows.push(target);
+      priorDates.push(result.dateMs);
+    }
   }
 
   const targets = rows.map((r) => r.targetAverageMs);
@@ -88,7 +79,7 @@ export function buildMlDataset(
     stats: {
       rowCount: rows.length,
       caseCount: cases.length,
-      excludedCount: results.length - usable.length,
+      excludedCount: results.length - rows.length,
       rowsWithoutPracticeData: rows.filter((r) => toModelVector(r.features) === null).length,
       targetMeanMs: targets.length > 0 ? targets.reduce((a, b) => a + b, 0) / targets.length : null,
       targetMinMs: targets.length > 0 ? Math.min(...targets) : null,
