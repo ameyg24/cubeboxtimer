@@ -47,3 +47,11 @@ it("agrees with live inference for overlapping windows, shuffled labels and ties
   const results = [30, 20, 7, 40, 20, 25, 1, 12].map((d, i) => result(d, 13000 + 100 * i));
   checkReplay(solves, results, 14);
 });
+
+it("includes the lower bound and excludes all solves exactly at the cutoff", () => {
+  const input = [0, 0, 1, 1, 2, 2, 31, 33].map((d, i) => solve(d, i));
+  const read = practiceWindows(input, event, 2);
+  for (const end of [-1, 0, 1, 1, 2, 3, 4, 31, 34, 100]) {
+    expect(read(end * day)).toEqual(computePracticeWindow(input, event, end * day, 2));
+  }
+});
