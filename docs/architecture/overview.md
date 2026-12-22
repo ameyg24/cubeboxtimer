@@ -158,18 +158,19 @@ persisted shape and treats both sources identically.
 
 ### Prediction backtesting (`backtesting.ts`)
 
-`runBacktest` answers "how accurate have our predictions actually been?" by
-replaying history: for every competition, it calls `predictCompetitionResult`
-again with `now` pinned to that competition's own date and
-`pastResultsForEvent` restricted to competitions strictly earlier than it -
-the exact same function, just run as of an earlier point in time. A
-competition is only "eligible" for scoring when that replayed call actually
-produces a numeric prediction (there's at least one earlier competition,
-and matching practice data existed at the time); this mirrors
-`predictCompetitionResult`'s own "never fabricate a prediction" rule rather
-than inventing a separate one. No prediction math is duplicated - this
-module is purely an evaluation harness around the one canonical prediction
-function.
+`runBacktest` and model training use the same chronological iterator.
+It filters unusable results, sorts by timestamp and groups ties. A group
+shares one practice window and the adjustment from earlier competitions.
+The iterator exposes a forecast before it adds any labels in that group.
+A missing forecast leaves the last scored absolute error unchanged. Live
+and historical predictions use `forecastFromPractice` for the adjustment,
+confidence level and interval.
+
+For ordered practice sessions the start and end of each window move
+forward together. Solves exactly at the lower bound count. Solves at
+the competition timestamp do not. Unordered or undated imports use
+the original time filter in input order. A request for an earlier cutoff
+also falls back to filtering, leaving the cursors intact.
 
 Metrics (average/median absolute error, RMSE, bias) are plain arithmetic
 over the resulting per-competition errors - see the formulas documented
@@ -218,11 +219,10 @@ history, as of one point in time, into a fixed `FeatureVector`: practice
 mean/ao5/ao12/ao50, solve count, stddev, DNF/+2 rate, practice best, days
 since the previous competition, the average gap between prior
 competitions, prior competition count, and the rule-based model's error on
-the most recent prior competition it could score (reusing `runBacktest`
-rather than re-deriving it). `buildFeatureVector` only ever looks at data
-strictly before its `referenceDateMs` argument - it filters and sorts
-`priorResults` itself rather than trusting the caller, so a leakage bug
-elsewhere can't silently corrupt a training row.
+the most recent prior competition it could score. For a single request,
+`buildFeatureVector` filters and sorts prior results and runs the backtest.
+In batch evaluation the iterator supplies the last scored error directly.
+Both paths use `featuresForWindow` to project the same values.
 
 **Models** (`predictionModels.ts`), both operating on that same feature
 vector:
@@ -243,20 +243,18 @@ vector:
 Both degrade to `null` - never a fabricated number - exactly like the
 rule-based model does with too little data.
 
-**Evaluation** (`modelComparison.ts`) replays history with the same
-walk-forward discipline as `backtesting.ts`: every prior competition
-becomes its own training row, with features built from only what was known
-as of *that* competition's date, one level deeper than
-`runBacktest`'s existing "strictly earlier competitions only" rule.
-`compareModels` runs the rule-based, linear regression, and
-nearest-neighbor models over the same competitions and reports MAE, median
-absolute error, RMSE, MAPE, and bias per model - each model's own evaluated
-count reflects only the competitions it actually had enough data to score,
+**Evaluation** (`modelComparison.ts`) gives each target a training prefix
+containing only earlier rows. Each row's features reflect what was known
+at its own cutoff. A running sum and count supply the all-history mean
+for ordered solves. Interleaved sessions use the original summation order.
+`compareModels` scores three baselines, the rule predictor, ridge regression
+and weighted k-NN on MAE, median absolute error, RMSE, MAPE and bias.
+Each evaluated count reflects only the competitions it actually had enough data to score,
 so a stricter model (e.g. linear regression needs 2+ usable training rows)
 can legitimately evaluate fewer cases than a looser one. The best model is
 the lowest MAE, tie-broken by evaluated count, then a fixed model-priority
-order for full determinism. `explainBestModel` returns one of three fixed
-sentences for which model won - a deterministic lookup, not generated
+order for full determinism. `explainBestModel` returns a fixed
+sentence for which model won - a deterministic lookup, not generated
 prose.
 
 No external ML library: three models over at most a handful of
