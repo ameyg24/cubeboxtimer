@@ -107,7 +107,10 @@ preservation of outputs. Real-world forecast accuracy remains unmeasured.
 
 ## Matched synthetic forecasts
 
-Run `npm run benchmark:matched` after `npm ci`. The
+Run `npm run benchmark:matched` after `npm ci` to print the full precision
+metrics. Run `npm run verify:matched` to recompute them and check this
+table, including method labels, column order and rounding to two decimals.
+The
 [study](../../scripts/forecastStudy.ts) replays seeds 1 through 1,000
 from the [sample generator](../../scripts/benchmarkData.ts). Each history
 contains 272 practice solves and eight simulated competitions. Models are
