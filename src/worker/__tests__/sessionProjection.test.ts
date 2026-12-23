@@ -49,3 +49,23 @@ it("bounds call arguments for large imports without truncating sessions", () => 
   const rows = createSessionProjection()(sessions)[event];
   expect(rows.map(s => s.id)).toEqual(sessions.map(s => s.id));
 });
+
+it("skips reading unaffected sessions when an event changes", () => {
+  let reads = 0;
+  const watched = new Proxy([row("4", 20, other)], {
+    get(target, key, receiver) {
+      if (key === "0") reads++;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  const a = session("1", [row("x")], watched);
+  const b = session("2", [row("y")], [row("5", 10, other)]);
+  const project = createSessionProjection();
+  const first = project([a, b]);
+  reads = 0;
+  const next = project([{ ...a, solves: { ...a.solves, [event]: [row("z")] } }, b]);
+  expect(reads).toBe(0);
+  expect(next[other]).toBe(first[other]);
+  expect(next[event]).not.toBe(first[event]);
+  expect(first[event].map(s => s.id)).toEqual(["x", "y"]);
+});
