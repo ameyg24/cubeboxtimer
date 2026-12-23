@@ -50,3 +50,26 @@ it("replays ties after session deletion, reordering, restoration and full reset"
   check([]);
   check([b]);
 });
+
+it("tracks the same event through a seeded sequence of multi-session patches", () => {
+  const check = replay();
+  let sessions = [session("a", rows(180, 90)), session("b", rows(180))];
+  check(sessions);
+  for (const [i, solve] of rows(128, 200).entries()) {
+    const which = solve.millis % 2;
+    const target = sessions[which];
+    const next = target.solves[event].slice();
+    const at = solve.millis % next.length;
+    switch (i % 8) {
+      case 0: next.splice(at, 1); break;
+      case 1: next[at] = { ...next[at], penalty: "+2" }; break;
+      case 2: next.splice(at, 0, { ...solve, localCreatedAt: 15 }); break;
+      case 3: next[at] = { ...next[at], reviewed: true }; break;
+      case 4: next[next.length - 1] = { ...solve, penalty: "DNF" }; break;
+      default: next.push(solve);
+    }
+    sessions = sessions.map(s => s === target ? session(s.id, next) : s);
+    if (i % 17 === 0) sessions = [sessions[1], sessions[0]];
+    expect(check(sessions).type).toBe("patch");
+  }
+});
