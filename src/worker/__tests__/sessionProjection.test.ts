@@ -81,3 +81,13 @@ it("invalidates on reordering, removal and replacement even when IDs repeat", ()
   expect(values([session("1", [row("x", 30)]), b])).toEqual([30, 20]);
   expect(first[event].map(r => r.millis)).toEqual([10, 20]);
 });
+
+it("keeps the complete snapshot for metadata-only changes until a solve appears", () => {
+  const project = createSessionProjection();
+  const a = session("a", [row("x")]), b = session("b", []);
+  const first = project([a]);
+  expect(project([b, { ...a, name: "renamed" }])).toBe(first);
+  const changed = project([session("b", [row("y")]), a]);
+  expect(changed).not.toBe(first);
+  expect(changed[event].map(s => s.id)).toEqual(["y", "x"]);
+});
