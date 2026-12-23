@@ -69,3 +69,15 @@ it("skips reading unaffected sessions when an event changes", () => {
   expect(next[event]).not.toBe(first[event]);
   expect(first[event].map(s => s.id)).toEqual(["x", "y"]);
 });
+
+it("invalidates on reordering, removal and replacement even when IDs repeat", () => {
+  const project = createSessionProjection();
+  const a = session("1", [row("x", 10)]), b = session("1", [row("x", 20)]);
+  const first = project([a, b]);
+  const values = (s: PersistedSession[]) => project(s)[event].map(r => r.millis);
+  expect(values([b, a])).toEqual([20, 10]);
+  expect(values([b])).toEqual([20]);
+  expect(values([])).toEqual([]);
+  expect(values([session("1", [row("x", 30)]), b])).toEqual([30, 20]);
+  expect(first[event].map(r => r.millis)).toEqual([10, 20]);
+});
