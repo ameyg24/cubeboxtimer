@@ -1,6 +1,7 @@
 import { deepStrictEqual, strictEqual } from "node:assert";
 import { performance } from "node:perf_hooks";
 import { computeRecordHistory, toChronological, type TimedSolve } from "../src/analytics/records";
+import { createRecordStream } from "../src/analytics/recordStream";
 import { CUBE_DIMENSIONS, type PersistedSession, type PersistedSolve } from "../src/storage/types";
 import { createWorkerCore } from "../src/worker/analyticsWorkerCore";
 import { datasetMessage } from "../src/worker/datasetPatch";
@@ -52,6 +53,11 @@ function receiver(prior: boolean) {
     if (ack.type !== "result" || ack.datasetVersion !== version ||
         result.type !== "result" || result.datasetVersion !== version) throw Error("worker failed");
     strictEqual(update.type, step ? "patch" : "initialize");
+    if (update.type === "patch") {
+      strictEqual(update.changes.length, 1);
+      strictEqual(update.changes[0].event, event);
+      strictEqual(Math.max(update.changes[0].remove, update.changes[0].insert.length), 1);
+    }
     return { dashboard, update, result };
   }
   return { run, projection, total };
@@ -98,5 +104,6 @@ function compare(count: number, mode: Mode) {
   process.stdout.write(`| ${count} ${mode} | ${percentiles(old.projection)} | ${percentiles(current.projection)} | ${percentiles(old.total)} | ${percentiles(current.total)} |\n`);
 }
 
+if (!createRecordStream()) throw Error("Projection benchmark requires the Wasm record kernels");
 for (const n of [1000, 25000, 100000]) compare(n, "single");
 for (const mode of ["split", "inactive", "penalty", "undo"] as const) compare(100000, mode);
