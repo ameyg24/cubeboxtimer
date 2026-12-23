@@ -26,3 +26,20 @@ it("preserves positional duplicates and distinct objects with the same ID", () =
   expect(result[event][1]).toBe(b);
   expect(result[event][2]).toBe(a);
 });
+
+it("shares a single populated session even among empty sessions", () => {
+  const rows = [row("x")];
+  Object.freeze(rows);
+  const groups = createSessionProjection()([session("0", []), session("1", rows), session("2", [])]);
+  expect(groups[event]).toBe(rows);
+});
+
+it("flattens sparse arrays exactly like the previous flatMap", () => {
+  const a = new Array<PersistedSolve>(4);
+  a[1] = row("a");
+  const b = new Array<PersistedSolve>(3);
+  b[2] = row("b");
+  const project = createSessionProjection();
+  expect(project([session("a", a)])[event]).toStrictEqual([a[1]]);
+  expect(project([session("a", a), session("b", b)])[event]).toStrictEqual([a[1], b[2]]);
+});
