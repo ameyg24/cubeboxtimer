@@ -23,3 +23,18 @@ it("keeps row identities across flattened sessions and sends only the active ses
     type: "patch", changes: [{ event, start: 1, remove: 0, insert: [c] }],
   });
 });
+
+it("skips session renames but delivers competition changes using the same solve groups", () => {
+  const client = { setDataset: vi.fn() };
+  const project = createSessionProjection();
+  const s = { solves: { "3x3x3": [{ id: "a", millis: 1 }] } };
+  const initialProps = { client, solvesByEvent: project([s]), competitions: [], ready: true };
+  const { rerender } = renderHook(props => useAnalyticsDataset(props), { initialProps });
+  rerender({ ...initialProps, solvesByEvent: project([{ ...s, name: "renamed" }]) });
+  expect(client.setDataset).toHaveBeenCalledTimes(1);
+  const competitions = [{ id: "c" }];
+  rerender({ ...initialProps, competitions });
+  expect(client.setDataset).toHaveBeenCalledTimes(2);
+  const [[before], [after]] = client.setDataset.mock.calls;
+  expect(datasetMessage(before, after, 2)).toMatchObject({ type: "patch", changes: [], competitions });
+});
