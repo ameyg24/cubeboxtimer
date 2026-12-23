@@ -256,3 +256,16 @@ it("shares the selected event with analytics across dimension switches", async (
   expect(result.current.solvesByEvent["3x3x3"]).toBe(groups["3x3x3"]);
   expect(groups["2x2x2"]).toHaveLength(0);
 });
+
+it("preserves prior dashboard views through penalty edits and last-solve deletion", async () => {
+  const { result } = renderHook(() => useSolveSessions({ user: null, cubeDimension: "3x3x3" }));
+  await awaitHydration(result);
+  act(() => result.current.addSolve(solve({ id: "a" })));
+  const original = result.current.allSolves;
+  await act(async () => result.current.updateSolve(0, { penalty: "+2" }));
+  const edited = result.current.allSolves;
+  await act(async () => result.current.deleteSolve(0));
+  expect(result.current.solvesByEvent["3x3x3"]).toEqual([]);
+  expect(edited[0].penalty).toBe("+2");
+  expect(original[0].penalty).toBeNull();
+});
