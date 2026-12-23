@@ -38,3 +38,20 @@ it("skips session renames but delivers competition changes using the same solve 
   const [[before], [after]] = client.setDataset.mock.calls;
   expect(datasetMessage(before, after, 2)).toMatchObject({ type: "patch", changes: [], competitions });
 });
+
+it("drops intermediate snapshots during rehydration and sends the final cleared state", () => {
+  const client = { setDataset: vi.fn() };
+  const project = createSessionProjection();
+  const full = project([{ solves: { "3x3x3": [{ id: "a", millis: 1 }] } }]);
+  const initialProps = { client, solvesByEvent: full, competitions: [], ready: true };
+  const { rerender } = renderHook(props => useAnalyticsDataset(props), { initialProps });
+  rerender({ ...initialProps, ready: false });
+  const empty = project([]);
+  rerender({ ...initialProps, ready: false, solvesByEvent: empty });
+  expect(client.setDataset).toHaveBeenCalledTimes(1);
+  rerender({ ...initialProps, solvesByEvent: empty });
+  const [[before], [after]] = client.setDataset.mock.calls;
+  expect(datasetMessage(before, after, 2)).toMatchObject({
+    changes: [{ event: "3x3x3", start: 0, remove: 1, insert: [] }],
+  });
+});
