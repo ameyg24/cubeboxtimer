@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
+import { createSessionProjection } from "../sessionProjection";
 import { createAnalyticsClient } from "../analyticsClient";
 import { createWorkerCore } from "../analyticsWorkerCore";
 import type { ClientMessage, WorkerMessage } from "../protocol";
@@ -327,4 +328,19 @@ it("matches snapshot delivery through rolling history edits, session removal and
     expect(actual).toEqual(expected);
   }
   expect(sent.filter(m => m.type === "patch")).toHaveLength(4);
+});
+
+it("restarts from the latest projected rows after an active session was removed", async () => {
+  const { factory, sent } = createFakeWorkerFactory({ crashOnCompute: 1 });
+  const client = createAnalyticsClient({ createWorker: factory });
+  const project = createSessionProjection();
+  const a = { id: "a", solves: solvesByEvent(["deleted"]) };
+  const b = { id: "b", solves: solvesByEvent(["kept"]) };
+  client.setDataset({ solvesByEvent: project([a, b]), competitions: [] }, { immutable: true });
+  client.setDataset({ solvesByEvent: project([b]), competitions: [] }, { immutable: true });
+  await expect(client.compute(["recordHistory"], "3x3x3", 0)).rejects.toThrow(/worker failed/);
+  const outcome = await client.compute(["recordHistory"], "3x3x3", 0);
+  expect(sent.map(m => m.type)).toEqual(["initialize", "patch", "compute", "initialize", "compute"]);
+  expect(outcome.datasetVersion).toBe(2);
+  expect(outcome.results.recordHistory).toMatchObject({ currentRecords: { single: { solveId: "kept" } } });
 });
