@@ -20,6 +20,7 @@ import {
   normalizeSolvesShape,
   normalizeSessionsShape,
 } from "../storage/normalize";
+import { createSessionProjection } from "../worker/sessionProjection";
 import { createIndexedDbRepository } from "../storage/indexedDb";
 import { migrateIfNeeded, MIGRATION_KEY } from "../storage/migration";
 
@@ -684,14 +685,11 @@ export function useSolveSessions({ user, cubeDimension }) {
     [activeSession, cubeDimension]
   );
 
-  // Aggregate all solves across all sessions for all-time stats (per event)
-  const allSolves = useMemo(
-    () =>
-      sessions.flatMap((s) =>
-        Array.isArray(s.solves?.[cubeDimension]) ? s.solves[cubeDimension] : []
-      ),
-    [sessions, cubeDimension]
-  );
+  // Build one immutable view for the dashboard and worker. Switching
+  // dimensions selects another group without invalidating the dataset.
+  const projectSessions = useMemo(createSessionProjection, []);
+  const solvesByEvent = useMemo(() => projectSessions(sessions), [projectSessions, sessions]);
+  const allSolves = solvesByEvent[cubeDimension] ?? [];
 
   // Append a solve to an event and queue the write. Defaults to the
   // currently active cubeDimension (the live timer's case), but accepts an
@@ -820,6 +818,7 @@ export function useSolveSessions({ user, cubeDimension }) {
     setActiveSessionId,
     activeSession,
     eventSolves,
+    solvesByEvent,
     allSolves,
     firestoreLoading,
     syncStatus,
