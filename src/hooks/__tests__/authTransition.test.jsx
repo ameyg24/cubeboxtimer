@@ -126,6 +126,9 @@ describe("signed-out to signed-in transition", () => {
       );
     });
 
+    const merged = result.current.sessions.flatMap(s => s.solves["3x3x3"]);
+    expect(result.current.solvesByEvent["3x3x3"]).toStrictEqual(merged);
+    expect(result.current.allSolves).toBe(result.current.solvesByEvent["3x3x3"]);
     const allIds = result.current.allSolves.map((s) => s.id);
     expect(allIds).toContain("remote-a");
     expect(allIds).toContain("offline-1");
