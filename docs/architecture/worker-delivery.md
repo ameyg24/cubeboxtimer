@@ -83,3 +83,63 @@ response cost. Tail latency varies with machine load and garbage collection.
 In an earlier 101-pair sample the ordered 100,000-solve p99 rose from 1.63
 to 1.72 ms. The longer run above showed a decrease. Neither sample establishes
 a production latency guarantee.
+
+## Session preparation and record updates
+
+Run `npm ci` and `npm run benchmark:projection`. This
+[paired benchmark](../../scripts/projectionBench.ts) starts with immutable
+session arrays. It reproduces the two independent `flatMap` calls in the
+[old dashboard](https://github.com/ameyg24/cubeboxtimer/blob/0acb0ca/src/hooks/useSolveSessions.js)
+and [old sender](https://github.com/ameyg24/cubeboxtimer/blob/0acb0ca/src/hooks/useAnalyticsDataset.js)
+and compares them with the [shared view](overview.md#shared-session-views).
+Both paths use independent instances of the same worker core and the
+same C++20/Wasm rolling code. The change is in TypeScript input preparation.
+
+Each scenario starts from the deterministic seed-42 history. After the
+initial snapshot and ten warm-up pairs, 301 measured pairs alternate which
+path runs first. Each pair checks dashboard row identity at every position,
+exact patch and response equality, version acknowledgements and a single
+changed row. Initial and final records must match full chronological replay.
+Checks run outside timed regions.
+
+Preparation includes the dashboard selection and worker input grouping.
+Total time also includes range detection, message construction, structured
+cloning of the update and query, patch application, record computation and
+response cloning. Timings below are nearest-rank **p50 / p95 / p99 in ms**
+using Node 24.13.0 on an Apple M4. This is the second of two complete local
+runs with the final benchmark.
+
+| Starting solves and mode | Prior preparation | Shared preparation | Prior total | Shared total |
+|---|---:|---:|---:|---:|
+| 1000 single | 0.0144/0.0176/0.0222 | 0.0014/0.0022/0.0043 | 0.0542/0.0649/0.0757 | 0.0410/0.0503/0.0595 |
+| 25000 single | 0.3892/0.5379/1.9490 | 0.0108/0.0135/0.0185 | 0.5072/0.7147/2.1498 | 0.1217/0.1607/0.2290 |
+| 100000 single | 1.4488/2.7224/4.2051 | 0.0389/0.0504/0.0847 | 1.7187/3.0720/4.5967 | 0.2898/0.6422/1.7273 |
+| 100000 split | 1.4525/2.7055/3.1145 | 0.1056/0.1245/0.2530 | 1.7900/3.1998/4.0440 | 0.4193/0.4995/1.7042 |
+| 100000 many | 1.4836/2.7399/3.7292 | 0.1193/0.1385/0.2970 | 1.8230/3.2675/4.1259 | 0.4381/0.5893/1.9199 |
+| 100000 inactive | 0.7267/0.7684/1.9359 | 0.0011/0.0015/0.0024 | 0.8831/0.9418/2.1019 | 0.0404/0.0426/0.0464 |
+| 100000 review | 1.4801/3.9803/6.2024 | 0.0391/0.0781/0.1193 | 1.8264/4.8860/9.3907 | 0.3636/1.0157/2.3013 |
+| 100000 penalty | 1.4403/2.6721/2.8084 | 0.0385/0.0543/0.0677 | 1.7808/3.0727/3.2150 | 0.3643/0.4382/1.6451 |
+| 100000 undo | 1.4375/2.6823/2.8459 | 0.0383/0.0445/0.0470 | 1.7204/2.9765/3.1639 | 0.3060/0.3622/1.5282 |
+
+- **single** appends to one session. At 100,000 starting solves, the
+  median total improved 5.93×. The first run measured 1.7307 to 0.2889 ms.
+- **split** appends to the newer of two equal sessions, placed first.
+  **many** starts with 100 sessions of 1,000 solves, the newest first.
+  In both, a chronological append lands before older rows in the raw array.
+- **inactive** appends to 1,000 active 3×3 solves while 99,000 4×4 solves
+  remain unchanged. Reusing the other event avoids scanning those rows.
+- **review** toggles the first solve's review flag. **penalty** alternates
+  DNF and +2 on the last solve. **undo** removes the final solve.
+
+For a dense single session, the prior dashboard and sender each built a
+new N-element array of references. The shared view borrows the source
+array, avoiding both additional arrays. This counts logical references,
+with no measurement of heap bytes or garbage collector activity.
+Density checks, patch detection and worker array copies still take linear
+time on the changed group. Multiple nonempty sessions require a joined
+array. Sparse data uses the slower flattening fallback.
+
+This synthetic benchmark excludes the React state update, render, actual
+thread scheduling, storage and networking. Tail measurements vary with
+machine load. In the first run, for example, split-session p99 totals were
+43.8109 and 5.0092 ms. These results cannot predict production frame times.
