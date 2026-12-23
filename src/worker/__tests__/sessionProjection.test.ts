@@ -91,3 +91,15 @@ it("keeps the complete snapshot for metadata-only changes until a solve appears"
   expect(changed).not.toBe(first);
   expect(changed[event].map(s => s.id)).toEqual(["y", "x"]);
 });
+
+it("does not publish a partial projection when a later event read fails", () => {
+  const project = createSessionProjection();
+  const first = project([session("a", [row("x")])]);
+  const next = session("b", [row("y")]);
+  const broken = { ...next, solves: { ...next.solves, get [other](): PersistedSolve[] {
+    throw Error("unavailable");
+  } } };
+  expect(() => project([broken])).toThrow("unavailable");
+  expect(project([next])[event][0].id).toBe("y");
+  expect(first[event][0].id).toBe("x");
+});
