@@ -239,3 +239,20 @@ describe("useSolveSessions", () => {
     expect(result.current.activeSessionId).toBe(firstId);
   });
 });
+
+it("shares the selected event with analytics across dimension switches", async () => {
+  const { result, rerender } = renderHook(
+    ({ cubeDimension }) => useSolveSessions({ user: null, cubeDimension }),
+    { initialProps: { cubeDimension: "3x3x3" } }
+  );
+  await awaitHydration(result);
+  act(() => result.current.addSolve(solve({ id: "a" })));
+  const groups = result.current.solvesByEvent;
+  expect(result.current.allSolves).toBe(groups["3x3x3"]);
+  rerender({ cubeDimension: "2x2x2" });
+  expect(result.current.solvesByEvent).toBe(groups);
+  expect(result.current.allSolves).toBe(groups["2x2x2"]);
+  act(() => result.current.addSolve(solve({ id: "b", cubeDimension: "2x2x2" })));
+  expect(result.current.solvesByEvent["3x3x3"]).toBe(groups["3x3x3"]);
+  expect(groups["2x2x2"]).toHaveLength(0);
+});
