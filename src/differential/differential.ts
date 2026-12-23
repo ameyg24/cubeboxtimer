@@ -158,13 +158,14 @@ export function runDifferential({
     state = applyOperation(state, operation);
     production.initialize(state, index + 1);
 
-    // Compare every event that holds data (plus the primary event, so the
-    // all-empty case is exercised too).
+    // Also query the version that empties a group, when a stale cached
+    // row would otherwise go undetected until the next addition.
     const events = new Set(["3x3x3"]);
     for (const dimension of CUBE_DIMENSIONS) {
       const hasSolves = state.sessions.some((s) => (s.solves[dimension] || []).length > 0);
       const hasCompetitions = state.competitions.some((c) => c.event === dimension);
-      if (hasSolves || hasCompetitions) events.add(dimension);
+      const hadSolves = previousState.sessions.some(s => s.solves[dimension]?.length);
+      if (hasSolves || hadSolves || hasCompetitions) events.add(dimension);
     }
 
     for (const event of events) {
