@@ -15,6 +15,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useSolveSessions } from "../../hooks/useSolveSessions.js";
 import { useCompetitionResults } from "../../hooks/useCompetitionResults.js";
+import { flattenForAnalytics } from "../referenceState";
 import { replayOperations } from "../replay";
 
 const solve = (id, overrides = {}) => ({
@@ -220,7 +221,7 @@ describe("hook replay equivalence: competitions", () => {
 });
 
 describe("hook replay equivalence: mixed sequence determinism", () => {
-  it("a mixed 12-step sequence replays identically on repeated runs and matches the hook", async () => {
+  it("a mixed seven-step sequence replays identically on repeated runs and matches the hook", async () => {
     const { result } = await renderSessions();
     const snapshot = sessionsSnapshot(result);
     const sessionId = result.current.activeSessionId;
@@ -234,11 +235,10 @@ describe("hook replay equivalence: mixed sequence determinism", () => {
       () => result.current.deleteSolve(0),
       () => result.current.addSolve(solve("m4", { millis: 7500, localCreatedAt: 2004 })),
     ];
-    for (const step of steps) {
-      act(() => {
-        step();
-      });
-    }
+    const snapshots = steps.map(step => {
+      act(() => { step(); });
+      return result.current.solvesByEvent;
+    });
 
     const operations = [
       { type: "AddSolve", sessionId, cubeDimension: "3x3x3", solve: solve("m1", { localCreatedAt: 2001 }) },
@@ -249,6 +249,11 @@ describe("hook replay equivalence: mixed sequence determinism", () => {
       { type: "DeleteSolve", sessionId, cubeDimension: "3x3x3", solveId: "m1" },
       { type: "AddSolve", sessionId, cubeDimension: "3x3x3", solve: solve("m4", { millis: 7500, localCreatedAt: 2004 }) },
     ];
+    snapshots.forEach((groups, i) => {
+      const prefix = replayOperations(snapshot, operations.slice(0, i + 1));
+      expect(prefix.ok).toBe(true);
+      if (prefix.ok) expect(groups).toStrictEqual(flattenForAnalytics(prefix.state).solvesByEvent);
+    });
     const first = replayOperations(snapshot, operations);
     const second = replayOperations(structuredClone(snapshot), structuredClone(operations));
     expect(first.ok).toBe(true);
