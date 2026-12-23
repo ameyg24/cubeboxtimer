@@ -1,0 +1,28 @@
+import { expect, it } from "vitest";
+import { CUBE_DIMENSIONS, type PersistedSession, type PersistedSolve } from "../../storage/types";
+import { createSessionProjection } from "../sessionProjection";
+
+const event = "3x3x3";
+const other = "4x4x4";
+const row = (id: string, millis = 12000, cubeDimension = event): PersistedSolve =>
+  ({ id, millis, cubeDimension, localCreatedAt: 42 });
+const session = (id: string, rows: PersistedSolve[], extra: PersistedSolve[] = []): PersistedSession =>
+  ({ id, solves: { [event]: rows, [other]: extra } });
+
+it("retains every supported event and skips absent or malformed groups", () => {
+  const project = createSessionProjection();
+  expect(Object.keys(project([]))).toEqual([...CUBE_DIMENSIONS]);
+  const bad = { id: "b", solves: { [event]: "bad" } } as unknown as PersistedSession;
+  const groups = project([{ id: "a", solves: {} }, bad, session("s", [], [row("4", 42, other)])]);
+  expect(groups[event]).toEqual([]);
+  expect(groups[other].map(r => r.id)).toEqual(["4"]);
+});
+
+it("preserves positional duplicates and distinct objects with the same ID", () => {
+  const a = row("a"), b = row("a");
+  const result = createSessionProjection()([session("s", [a, b]), session("t", [a])]);
+  expect(result[event]).toHaveLength(3);
+  expect(result[event][0]).toBe(a);
+  expect(result[event][1]).toBe(b);
+  expect(result[event][2]).toBe(a);
+});
