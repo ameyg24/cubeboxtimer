@@ -103,3 +103,13 @@ it("does not publish a partial projection when a later event read fails", () => 
   expect(project([next])[event][0].id).toBe("y");
   expect(first[event][0].id).toBe("x");
 });
+
+it("does not share cached groups between concurrent session owners", () => {
+  const left = createSessionProjection(), right = createSessionProjection();
+  const sessions = [session("s", [row("x")]), session("t", [row("y")])];
+  const a = left(sessions), b = right(sessions);
+  expect(a[event]).not.toBe(b[event]);
+  right([]);
+  expect(left(sessions)).toBe(a);
+  expect(right([])[event]).toHaveLength(0);
+});
