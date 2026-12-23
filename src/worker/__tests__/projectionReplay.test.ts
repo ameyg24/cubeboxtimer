@@ -138,3 +138,21 @@ it("isolates in-flight results while immutable edits queue in the inline worker"
   expect(before.results.recordHistory).toEqual(computeRecordHistory(initial));
   expect(after.results.recordHistory).toEqual(computeRecordHistory(edited));
 });
+
+it("removes rows in two events together when a shared session disappears", () => {
+  const check = replay();
+  const older = { id: "older", solves: { [event]: rows(260), [other]: rows(270, 0, other) } };
+  const recent = { id: "recent", solves: {
+    [event]: [{ ...rows(1, 400)[0], millis: 1 }],
+    [other]: [{ ...rows(1, 400, other)[0], millis: 2 }],
+  } };
+  check([older, recent], other);
+  const update = check([older], other);
+  if (update.type !== "patch") throw Error("Expected a session removal patch");
+  expect(update.changes).toHaveLength(2);
+  expect(update.changes).toEqual(expect.arrayContaining([
+    { event, start: 260, remove: 1, insert: [] },
+    { event: other, start: 270, remove: 1, insert: [] },
+  ]));
+  check([older]);
+});
