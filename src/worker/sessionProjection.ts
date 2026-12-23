@@ -27,21 +27,25 @@ function flatten(parts: Rows[]): Rows {
 export function createSessionProjection() {
   // One entry per event, scoped to a single hook. Do not retain prior
   // users or versions. A discarded React render can only cause a miss.
-  const cache = new Map<string, { parts: Rows[]; rows: Rows }>();
+  let previous: { inputs: Record<string, Rows[]>; groups: SolvesByEvent } | undefined;
   return (sessions: readonly PersistedSession[]): SolvesByEvent => {
     const groups: SolvesByEvent = {};
+    const inputs: Record<string, Rows[]> = {};
+    let changed = false;
     for (const event of CUBE_DIMENSIONS) {
       const parts = segments(sessions, event);
-      const last = cache.get(event);
-      if (last && last.parts.length === parts.length &&
-          parts.every((rows, i) => rows === last.parts[i])) {
-        groups[event] = last.rows;
+      inputs[event] = parts;
+      const last = previous?.inputs[event];
+      if (previous && last && last.length === parts.length &&
+          parts.every((rows, i) => rows === last[i])) {
+        groups[event] = previous.groups[event];
       } else {
-        const rows = flatten(parts);
-        cache.set(event, { parts, rows });
-        groups[event] = rows;
+        changed = true;
+        groups[event] = flatten(parts);
       }
     }
+    if (previous && !changed) return previous.groups;
+    previous = { inputs, groups };
     return groups;
   };
 }
