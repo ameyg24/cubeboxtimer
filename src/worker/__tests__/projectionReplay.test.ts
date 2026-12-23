@@ -73,3 +73,15 @@ it("tracks the same event through a seeded sequence of multi-session patches", (
     expect(check(sessions).type).toBe("patch");
   }
 });
+
+it("recovers incremental appends after an import exceeds the patch budget", () => {
+  const check = replay();
+  const a = session("a", rows(300));
+  const large = rows(1025, 200);
+  check([a]);
+  expect(check([a, session("b", large)]).type).toBe("initialize");
+  const added = rows(1, 900)[0];
+  expect(check([a, session("b", [...large, added])])).toMatchObject({
+    type: "patch", changes: [{ event, start: 1325, remove: 0, insert: [added] }],
+  });
+});
