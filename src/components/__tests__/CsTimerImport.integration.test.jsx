@@ -60,13 +60,13 @@ function SolveListHarness({ cubeDimension = "3x3x3" }) {
 }
 
 function PredictionHarness({ cubeDimension = "3x3x3" }) {
-  const { eventSolves, allSolves, addSolve, updateSolve, deleteSolve, sessions, hydrated: solvesHydrated } = useSolveSessions({
+  const { eventSolves, allSolves, addSolve, updateSolve, deleteSolve, solvesByEvent, sessions, hydrated: solvesHydrated } = useSolveSessions({
     user: null,
     cubeDimension,
   });
   const { competitions, hydrated: competitionsHydrated, addCompetitionResult, updateCompetitionResult, deleteCompetitionResult } =
     useCompetitionResults({ user: null });
-  useAnalyticsDataset({ sessions, competitions, ready: solvesHydrated && competitionsHydrated });
+  useAnalyticsDataset({ solvesByEvent, competitions, ready: solvesHydrated && competitionsHydrated });
   return (
     <ThemeProvider>
       {solvesHydrated && competitionsHydrated && <span data-testid="hydrated" hidden />}

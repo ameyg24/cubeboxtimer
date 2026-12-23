@@ -97,6 +97,7 @@ function App() {
     activeSessionId,
     setActiveSessionId,
     eventSolves,
+    solvesByEvent,
     allSolves,
     firestoreLoading,
     syncStatus,
@@ -115,10 +116,9 @@ function App() {
     hydrated: competitionsHydrated,
   } = useCompetitionResults({ user });
 
-  // Every durable change re-initializes the analytics worker (full state
-  // replacement); record history for the active event is computed there.
+  // Send immutable event groups after both sources finish hydration.
   useAnalyticsDataset({
-    sessions,
+    solvesByEvent,
     competitions,
     ready: solvesHydrated && competitionsHydrated,
   });
