@@ -43,3 +43,9 @@ it("flattens sparse arrays exactly like the previous flatMap", () => {
   expect(project([session("a", a)])[event]).toStrictEqual([a[1]]);
   expect(project([session("a", a), session("b", b)])[event]).toStrictEqual([a[1], b[2]]);
 });
+
+it("bounds call arguments for large imports without truncating sessions", () => {
+  const sessions = Array.from({ length: 2050 }, (_, i) => session(String(i), [row(String(i))]));
+  const rows = createSessionProjection()(sessions)[event];
+  expect(rows.map(s => s.id)).toEqual(sessions.map(s => s.id));
+});
