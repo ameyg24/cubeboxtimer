@@ -495,6 +495,28 @@ The worker owns its input snapshot and an incremental record cache. Other
 analytics nodes use a fresh context per request. A source-scan test checks
 that the core avoids storage, Firebase, the DOM, logging and clock reads.
 
+### Shared session views
+
+[`useSolveSessions`](../../src/hooks/useSolveSessions.js) owns one
+[session selector](../../src/worker/sessionProjection.ts) per mounted hook.
+The dashboard reads the selected event from the same object that
+`useAnalyticsDataset` passes to the worker client. Changing the selected
+puzzle alone leaves the dataset version unchanged.
+
+The selector compares the ordered sequence of nonempty session arrays for
+each event by identity. A match reuses the previous event array, so the
+patch sender can skip every row in that group. Renaming a session or adding
+an empty session preserves the entire view. When inputs change, one dense
+array can be borrowed directly and multiple arrays are concatenated in
+session order. Sparse imports use the original hole-skipping semantics.
+The selector keeps one snapshot and replaces it only after preparing all
+events successfully.
+
+Consumers must treat the view as read-only, including nested solve data.
+Sorting or editing the borrowed arrays in place would also change React
+state and could hide an edit from the patch sender. A worker still receives
+a structured clone. See the [paired timings](worker-delivery.md#session-preparation-and-record-updates).
+
 ### Versioned updates
 
 The [client](../../src/worker/analyticsClient.ts) sends an initial snapshot
