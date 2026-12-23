@@ -14,12 +14,21 @@ function segments(sessions: readonly PersistedSession[], event: string) {
   return parts;
 }
 
+function flatten(parts: Rows[]): Rows {
+  // includes visits holes as undefined. Preserve flatMap's hole skipping
+  // for sparse imports, including those with explicit undefined entries.
+  if (parts.some(rows => (rows as readonly unknown[]).includes(undefined))) return parts.flat();
+  if (parts.length === 1) return parts[0];
+  // Spread session arrays only, never solve rows. Bound argument count.
+  return parts.length <= 1024 ? ([] as Rows).concat(...parts) : parts.flat();
+}
+
 /** Only for immutable React state. Treat every returned array as read-only. */
 export function createSessionProjection() {
   return (sessions: readonly PersistedSession[]): SolvesByEvent => {
     const groups: SolvesByEvent = {};
     for (const event of CUBE_DIMENSIONS) {
-      groups[event] = segments(sessions, event).flat();
+      groups[event] = flatten(segments(sessions, event));
     }
     return groups;
   };
