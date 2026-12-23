@@ -123,7 +123,7 @@ export function applyOperation(state: ReferenceState, candidate: unknown): Refer
   }
 }
 
-/** The exact projection the app feeds to analytics (see useAnalyticsDataset). */
+/** Uncached oracle for the shared session projection. Keep both paths independent. */
 export function flattenForAnalytics(state: ReferenceState): {
   solvesByEvent: SolvesByEvent;
   competitions: PersistedCompetition[];

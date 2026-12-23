@@ -10,6 +10,7 @@
 
 import { createAnalyticsContext, computeSessionStats } from "../analytics";
 import { computeDailyStats } from "../worker/dashboardStats";
+import { createSessionProjection } from "../worker/sessionProjection";
 import { datasetMessage } from "../worker/datasetPatch";
 import type { WorkerDataset } from "../worker/protocol";
 import { createWorkerCore } from "../worker/analyticsWorkerCore";
@@ -85,6 +86,7 @@ export interface ProductionAnalytics {
 
 export function createProductionAnalytics(): ProductionAnalytics {
   const core = createWorkerCore();
+  const project = createSessionProjection();
   let previous: WorkerDataset | null = null;
   let previousVersion = 0;
   let requestId = 0;
@@ -92,7 +94,7 @@ export function createProductionAnalytics(): ProductionAnalytics {
     structuredClone(core.handle(structuredClone(message)));
   return {
     initialize(state, datasetVersion) {
-      const dataset = flattenForAnalytics(state);
+      const dataset = { solvesByEvent: project(state.sessions), competitions: state.competitions };
       const base = previousVersion + 1 === datasetVersion ? previous : null;
       const ack = send(datasetMessage(base, dataset, datasetVersion));
       if (ack.type !== "result" || ack.datasetVersion !== datasetVersion) {
