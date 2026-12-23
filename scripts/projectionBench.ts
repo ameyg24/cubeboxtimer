@@ -11,7 +11,7 @@ import { history } from "./rollingData";
 
 const event = "3x3x3";
 const warmup = 10, rounds = 301;
-type Mode = "single" | "split" | "inactive" | "penalty" | "undo";
+type Mode = "single" | "split" | "many" | "inactive" | "penalty" | "undo";
 type Row = PersistedSolve & TimedSolve;
 
 // Reproduce both independent flatMaps from useSolveSessions and
@@ -72,8 +72,12 @@ function compare(count: number, mode: Mode) {
   const data: Row[] = history(count + warmup + rounds).map((s, i) => ({
     ...s, id: String(i), localCreatedAt: i, cubeDimension: event,
   }));
-  const offset = mode === "split" ? count / 2 : 0;
-  const fixed = data.slice(0, offset);
+  const offset = mode === "split" ? count / 2 : mode === "many" ? count - 1000 : 0;
+  const fixed: PersistedSession[] = [];
+  const width = mode === "many" ? 1000 : offset;
+  for (let i = 0; i < offset; i += width) {
+    fixed.push({ id: String(i), solves: { [event]: data.slice(i, i + width) } });
+  }
   const inactive = mode === "inactive"
     ? data.slice(1000, count).map(s => ({ ...s, cubeDimension: "4x4x4" })) : [];
   const size = count - inactive.length;
@@ -86,8 +90,8 @@ function compare(count: number, mode: Mode) {
     }
     const sessions: PersistedSession[] = [
       { id: "active", solves: { [event]: rows, "4x4x4": inactive } },
+      ...fixed,
     ];
-    if (fixed.length) sessions.push({ id: "older", solves: { [event]: fixed } });
     const [first, second] = step % 2 ? [old, current] : [current, old];
     const a = first.run(sessions, step);
     const b = second.run(sessions, step);
@@ -106,4 +110,4 @@ function compare(count: number, mode: Mode) {
 
 if (!createRecordStream()) throw Error("Projection benchmark requires the Wasm record kernels");
 for (const n of [1000, 25000, 100000]) compare(n, "single");
-for (const mode of ["split", "inactive", "penalty", "undo"] as const) compare(100000, mode);
+for (const mode of ["split", "many", "inactive", "penalty", "undo"] as const) compare(100000, mode);
