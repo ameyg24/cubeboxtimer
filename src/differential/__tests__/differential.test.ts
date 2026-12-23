@@ -97,3 +97,21 @@ describe("failure reporting", () => {
     expect(second).toEqual(first);
   });
 });
+
+it("detects a stale timeline immediately after clearing a secondary event", () => {
+  const real = createProductionAnalytics();
+  // Seed 2 removes the only session with 4x4 solves on operation six.
+  const production: ProductionAnalytics = {
+    initialize: real.initialize,
+    compute(event, now, version) {
+      const result = real.compute(event, now, version);
+      if (event === "4x4x4" && version === 6) result.recordHistory = { history: ["stale"] };
+      return result;
+    },
+  };
+  const outcome = runDifferential({ seed: 2, operationCount: 6, production });
+  expect(outcome).toMatchObject({
+    ok: false,
+    failure: { event: "4x4x4", node: "recordHistory", operation: { type: "RemoveSession" } },
+  });
+});
