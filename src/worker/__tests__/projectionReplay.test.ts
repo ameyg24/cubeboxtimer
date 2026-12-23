@@ -3,6 +3,7 @@ import * as wasm from "../../analytics/rollingWasm";
 import { history } from "../../../scripts/rollingData";
 import { computeRecordHistory, toChronological, type TimedSolve } from "../../analytics/records";
 import type { PersistedSession, PersistedSolve } from "../../storage/types";
+import { createAnalyticsClient } from "../analyticsClient";
 import { createWorkerCore } from "../analyticsWorkerCore";
 import { datasetMessage } from "../datasetPatch";
 import { PROTOCOL_VERSION, type WorkerDataset } from "../protocol";
@@ -114,4 +115,26 @@ it("preserves record equivalence when WebAssembly cannot initialize", () => {
   } finally {
     kernel.mockRestore();
   }
+});
+
+it("isolates in-flight results while immutable edits queue in the inline worker", async () => {
+  const client = createAnalyticsClient();
+  const project = createSessionProjection();
+  const competitions: WorkerDataset["competitions"] = [];
+  function send(input: PersistedSolve[]) {
+    client.setDataset({ solvesByEvent: project([session("a", input)]), competitions }, { immutable: true });
+  }
+  const initial = rows(300);
+  send(initial);
+  const first = client.compute(["recordHistory"], event, 0);
+  const best = { ...rows(1, 400)[0], millis: 1 };
+  send([...initial, best]);
+  const edited = [...initial, { ...best, penalty: "+2" as const }];
+  send(edited);
+  const last = client.compute(["recordHistory"], event, 0);
+  const [before, after] = await Promise.all([first, last]);
+  expect(before.datasetVersion).toBe(1);
+  expect(after.datasetVersion).toBe(3);
+  expect(before.results.recordHistory).toEqual(computeRecordHistory(initial));
+  expect(after.results.recordHistory).toEqual(computeRecordHistory(edited));
 });
