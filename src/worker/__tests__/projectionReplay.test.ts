@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import * as wasm from "../../analytics/rollingWasm";
 import { history } from "../../../scripts/rollingData";
 import { computeRecordHistory, toChronological, type TimedSolve } from "../../analytics/records";
 import type { PersistedSession, PersistedSolve } from "../../storage/types";
@@ -98,4 +99,19 @@ it("keeps a background event edit when switching record streams", () => {
   });
   check([a, edited], other);
   check([a, edited]);
+});
+
+it("preserves record equivalence when WebAssembly cannot initialize", () => {
+  const kernel = vi.spyOn(wasm, "createRollingKernel").mockReturnValue(null);
+  try {
+    const check = replay();
+    const a = session("a", rows(270));
+    const b = session("b", rows(40, 300));
+    check([a]);
+    check([a, b]);
+    check([b, a]);
+    expect(kernel).toHaveBeenCalled();
+  } finally {
+    kernel.mockRestore();
+  }
 });
