@@ -85,3 +85,17 @@ it("recovers incremental appends after an import exceeds the patch budget", () =
     type: "patch", changes: [{ event, start: 1325, remove: 0, insert: [added] }],
   });
 });
+
+it("keeps a background event edit when switching record streams", () => {
+  const check = replay();
+  const a = session("a", rows(260));
+  const b = { id: "b", solves: { [other]: rows(300, 0, other) } };
+  check([a, b]);
+  const best = { ...rows(1, 400, other)[0], millis: 1 };
+  const edited = { ...b, solves: { [other]: [...b.solves[other], best] } };
+  expect(check([a, edited])).toMatchObject({
+    type: "patch", changes: [{ event: other, start: 300, insert: [best] }],
+  });
+  check([a, edited], other);
+  check([a, edited]);
+});
