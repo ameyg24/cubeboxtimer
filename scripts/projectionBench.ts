@@ -11,7 +11,7 @@ import { history } from "./rollingData";
 
 const event = "3x3x3";
 const warmup = 10, rounds = 301;
-type Mode = "single" | "split" | "many" | "inactive" | "penalty" | "undo";
+type Mode = "single" | "split" | "many" | "inactive" | "penalty" | "review" | "undo";
 type Row = PersistedSolve & TimedSolve;
 
 // Reproduce both independent flatMaps from useSolveSessions and
@@ -83,8 +83,12 @@ function compare(count: number, mode: Mode) {
   const size = count - inactive.length;
   const old = receiver(true), current = receiver(false);
   for (let step = 0; step <= warmup + rounds; step++) {
-    const delta = mode === "penalty" ? 0 : mode === "undo" ? -step : step;
+    const editing = mode === "penalty" || mode === "review";
+    const delta = editing ? 0 : mode === "undo" ? -step : step;
     const rows = data.slice(offset, size + delta);
+    if (step && mode === "review") {
+      rows[0] = { ...rows[0], reviewed: step % 2 === 1 };
+    }
     if (step && mode === "penalty") {
       rows[size - 1] = { ...rows[size - 1], penalty: step % 2 ? "DNF" : "+2" };
     }
@@ -110,4 +114,4 @@ function compare(count: number, mode: Mode) {
 
 if (!createRecordStream()) throw Error("Projection benchmark requires the Wasm record kernels");
 for (const n of [1000, 25000, 100000]) compare(n, "single");
-for (const mode of ["split", "many", "inactive", "penalty", "undo"] as const) compare(100000, mode);
+for (const mode of ["split", "many", "inactive", "review", "penalty", "undo"] as const) compare(100000, mode);
