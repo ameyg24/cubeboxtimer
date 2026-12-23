@@ -37,6 +37,7 @@
     "benchmark:walk-forward": "sh scripts/walkForwardBench.sh",
     "verify:forecasts": "sh scripts/walkForwardBench.sh --verify",
     "benchmark:matched": "vite-node scripts/forecastStudy.ts",
+    "verify:matched": "vite-node scripts/forecastStudy.ts --verify-docs",
     "build:wasm": "sh cpp/build.sh",
     "benchmark:rolling": "vite-node scripts/rollingBench.ts",
     "test:cpp": "sh cpp/test.sh",
