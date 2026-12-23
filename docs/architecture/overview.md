@@ -584,7 +584,17 @@ import-shaped competition results). After every operation it computes all
 fourteen analytics nodes twice: once through the reference state fed
 straight into the pure analytics functions, and once through the
 production worker core driven by its real protocol with structured-clone
-message boundaries. Comparison is deep equality with no tolerances.
+message boundaries. The production side uses the same session selector as
+the dashboard. The reference side independently flattens every event from
+scratch. Queries include events whose last solve just disappeared, so a
+stale record cannot hide behind an empty group. Comparison is deep
+equality with no tolerances.
+
+For a wider run, execute `DIFFERENTIAL_SEEDS=100 npm run test:run -- src/differential`.
+This exercises 100 sequences of 40 operations plus the fixed regressions.
+The [projection replay tests](../../src/worker/__tests__/projectionReplay.test.ts)
+also start above the incremental engine threshold and compare complete
+record histories with full replay after session mutations.
 
 Determinism and replay: nothing in `src/differential/` reads a clock or
 calls Math.random; every decision derives from the seed, so any failure
