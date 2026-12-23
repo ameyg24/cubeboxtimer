@@ -24,6 +24,12 @@ append and **2.72 ms to 0.31 ms** for an append to an earlier session in
 the flattened list. [Compare 501 paired trials in Node](docs/architecture/worker-delivery.md#record-updates-after-a-patch)
 or [isolate the record computation](cpp/README.md#incremental-record-benchmark).
 
+The dashboard and worker client now share one view of each event. Including
+session preparation, a single-session append at 100,000 synthetic solves
+fell from **1.7187 ms to 0.2898 ms** median in Node. This wider measurement
+includes the same worker code on both sides and excludes browser rendering.
+[Reproduce all nine scenarios](docs/architecture/worker-delivery.md#session-preparation-and-record-updates).
+
 ## Features
 
 - **WCA-style timer** - start and stop with the spacebar or a tap, with a visual countdown.
@@ -115,8 +121,10 @@ The app is served at http://localhost:5173 (or the port shown in your terminal).
 | `npm run benchmark:crossover` | Compare arrays and AVL trees across 14 window sizes and four input patterns |
 | `npm run benchmark:kernel` | Compare current and prior Wasm results and replay percentiles |
 | `npm run profile:cpp` | Measure process counters for the prior array, updated array and AVL tree |
+| `npm run benchmark:projection` | Compare dashboard and worker preparation through the cloned record response |
 | `npm run benchmark:delivery` | Compare snapshot and patch delivery through two worker cores |
 | `npm run benchmark:records` | Compare incremental record updates against full replay and measure cloning separately |
+| `npm run verify:matched` | Check published forecast errors against 1,000 deterministic histories |
 | `npm run benchmark:models` | Walk-forward model benchmark on a committed sample dataset |
 
 ## ML Evaluation
