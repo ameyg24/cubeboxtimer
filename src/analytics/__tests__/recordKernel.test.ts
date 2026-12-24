@@ -80,3 +80,16 @@ it("restores fractional marks exactly while seeding only retained inputs", () =>
   expect(kernel.pushRecords(5000, 0)).toBe(8);
   expect([0, 1, 2, 3].map(i => kernel.recordBest(i))).toEqual([0, 2 / 3, 123.125, 5000]);
 });
+
+it("returns the unavailable signal if an instance cannot reserve memory", () => {
+  const original = WebAssembly.Instance;
+  try {
+    WebAssembly.Instance = new Proxy(original, {
+      construct() { throw new RangeError("Cannot allocate linear memory"); },
+    });
+    expect(createRecordKernel()).toBeNull();
+  } finally {
+    WebAssembly.Instance = original;
+  }
+  expect(createRecordKernel()?.recordBest(0)).toBe(-1);
+});
