@@ -48,6 +48,7 @@
     "benchmark:delivery": "vite-node scripts/deliveryBench.ts",
     "benchmark:projection": "vite-node scripts/projectionBench.ts",
     "profile:cpp": "sh cpp/profile.sh",
+    "profile:records": "sh cpp/recordProfile.sh",
     "benchmark:crossover": "sh cpp/crossover.sh",
     "benchmark:session": "sh scripts/sessionBench.sh",
     "benchmark:kernel": "vite-node scripts/kernelBench.ts"
