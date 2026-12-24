@@ -51,3 +51,13 @@ it("keeps the record, dashboard and generic ABI independent within one page", ()
   expect(api.memory.buffer).toBe(buffer);
   expect(buffer.byteLength).toBe(65536);
 });
+
+it("does not expose incomplete windows or count tied averages twice", () => {
+  const kernel = createRecordKernel()!;
+  for (let n = 1; n <= 205; ++n) {
+    const index = AVERAGE_WINDOWS.findIndex(w => w.n === n);
+    expect(kernel.pushRecords(n % 2 ? 2000 : 0, n % 2 ? 0 : 1)).toBe(index < 0 ? 0 : 1 << index);
+  }
+  expect(kernel.recordBest(4)).toBe(-1);
+  expect(kernel.recordBest(-1)).toBe(-1);
+});
