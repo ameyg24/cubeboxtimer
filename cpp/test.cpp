@@ -305,7 +305,20 @@ void recordRewind() {
     }
 }
 
+void recordSeedValidation() {
+    cubebox::RecordWindows stream;
+    stream.reset(0, 1, 2, 3);
+    assert(!stream.seed(0, 0, 0));
+    assert(!stream.seed(0, 0, 100));
+    assert(!stream.seed(UINT32_MAX, 0, 3));
+    assert(!stream.seed(1, 3, 1));
+    for (unsigned i = 99; i; --i) assert(stream.seed(5000, 0, i));
+    assert(stream.push(5000, 0) == 0);
+    for (unsigned i = 0; i < 4; ++i) assert(stream.best(i) == i);
+}
+
 int main() {
+    recordSeedValidation();
     recordRewind();
     recordDnf();
     recordRejection();
