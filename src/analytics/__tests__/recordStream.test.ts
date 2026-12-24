@@ -129,3 +129,19 @@ it("does not publish a single or advance record positions on rejected input", ()
   stream.rewind(prefix);
   expect(stream.snapshot()).toEqual(before);
 });
+
+it("keeps retained marks exact through repeated corrections of the same solve", () => {
+  const stream = createRecordStream()!;
+  const prefix = solves.slice(0, 150).map((s, i) => ({
+    ...s, id: "same", localCreatedAt: 1, millis: 10000 - i, penalty: null,
+  }));
+  prefix.forEach(s => stream.push(s));
+  const retained = stream.snapshot();
+  for (const penalty of [null, "+2", "DNF", null] as const) {
+    const next = { ...prefix[0], millis: 1, penalty };
+    stream.push(next);
+    expect(stream.snapshot()).toEqual(computeRecordHistory([...prefix, next]));
+    stream.rewind(prefix);
+    expect(stream.snapshot()).toEqual(retained);
+  }
+});
