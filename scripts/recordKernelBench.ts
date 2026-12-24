@@ -86,3 +86,31 @@ for (const length of [1, 1000]) {
 // Every complete average sets a PB. Stress the cost of reading every bit.
 const improving = data.slice(0, 1000).map((s, i) => ({ ...s, millis: 6000 - i, penalty: null }));
 compare("Improving 1000", 101, create => () => replay(create, improving).snapshot(), computeRecordHistory(improving));
+
+// Untimed instrumentation. Count actual module instances and exported
+// memory for this stream only. Restore the constructor even on failure.
+function footprint(create: Factory) {
+  const original = WebAssembly.Instance;
+  const memories = new Set<WebAssembly.Memory>();
+  let instances = 0;
+  try {
+    WebAssembly.Instance = new Proxy(original, {
+      construct(target, args) {
+        const instance = Reflect.construct(target, args) as WebAssembly.Instance;
+        const memory = instance.exports.memory;
+        ok(memory instanceof WebAssembly.Memory);
+        memories.add(memory);
+        instances++;
+        return instance;
+      },
+    });
+    const records = replay(create, data).snapshot().history.length;
+    const bytes = [...memories].reduce((total, m) => total + m.buffer.byteLength, 0);
+    return { instances, bytes, records };
+  } finally {
+    WebAssembly.Instance = original;
+  }
+}
+const [before, after] = factories.map(footprint);
+deepStrictEqual(after.records, before.records);
+process.stdout.write(JSON.stringify({ before, after }) + "\n");
