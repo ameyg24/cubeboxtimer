@@ -90,9 +90,11 @@ compare("Improving 1000", 101, create => () => replay(create, improving).snapsho
 // Untimed instrumentation. Count actual module instances and exported
 // memory for this stream only. Restore the constructor even on failure.
 function footprint(create: Factory) {
+  const expected = computeRecordHistory(data);
   const original = WebAssembly.Instance;
   const memories = new Set<WebAssembly.Memory>();
   let instances = 0;
+  const calls: Record<string, number> = {};
   try {
     WebAssembly.Instance = new Proxy(original, {
       construct(target, args) {
@@ -100,13 +102,25 @@ function footprint(create: Factory) {
         const memory = instance.exports.memory;
         ok(memory instanceof WebAssembly.Memory);
         memories.add(memory);
+        // Only this untimed instrumented instance sees wrapped exports.
+        const wrapped = { ...instance.exports };
+        for (const [name, fn] of Object.entries(wrapped)) {
+          if (typeof fn !== "function") continue;
+          wrapped[name] = (...args: number[]) => {
+            calls[name] = (calls[name] ?? 0) + 1;
+            return fn(...args);
+          };
+        }
+        Object.defineProperty(instance, "exports", { value: wrapped });
         instances++;
         return instance;
       },
     });
-    const records = replay(create, data).snapshot().history.length;
+    const snapshot = replay(create, data).snapshot();
+    deepStrictEqual(snapshot, expected);
+    const records = snapshot.history.length;
     const bytes = [...memories].reduce((total, m) => total + m.buffer.byteLength, 0);
-    return { instances, bytes, records };
+    return { instances, bytes, records, calls };
   } finally {
     WebAssembly.Instance = original;
   }
