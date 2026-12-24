@@ -52,3 +52,48 @@ and all 128 timeline events for 399,837 complete windows. The native
 suite also compares every mask and threshold to full sorting. See the
 [worker replay tests](../src/worker/__tests__/recordUpdates.test.ts) for
 edits, deletes, interleaved sessions and queued updates.
+
+## Paired replay
+
+The [benchmark](../scripts/recordKernelBench.ts) alternates execution order
+for every pair on a local Apple M4 with Node 24.13.0 and Zig 0.14.1.
+After five warm-up pairs per scenario it reports nearest-rank **p50 / p95 /
+p99 in milliseconds per row workload**. It compares full snapshots after
+each pair, outside the timer. Compilation is warm. The synthetic input uses
+seed 42, including +2 penalties and DNFs, except for the improving case.
+
+| Workload | Measured pairs | Four instances | One instance |
+|---|---:|---:|---:|
+| Replay 256 | 101 | 0.1576/0.1801/0.1983 | 0.0742/0.1162/0.1531 |
+| Replay 1000 | 101 | 0.3708/0.4429/0.4692 | 0.2065/0.2365/0.2538 |
+| Replay 100000 | 101 | 30.0164/30.6245/30.8748 | 19.1798/19.4751/20.1063 |
+| Append 256 | 301 | 0.0772/0.0795/0.0809 | 0.0494/0.0519/0.0525 |
+| Replace last 1 | 301 | 0.0103/0.0181/0.0235 | 0.0084/0.0141/0.0166 |
+| Replace last 1000 | 301 | 0.2917/0.2978/0.3071 | 0.1694/0.1743/0.1814 |
+| Improving 1000 | 101 | 0.4835/0.5788/0.7417 | 0.4654/0.4990/0.6535 |
+
+Replay includes creating the stream, processing every solve and copying
+the timeline. Append measures only batches of 256 consecutive pushes on
+live streams, with snapshots taken after timing. Replacement starts from
+100,000 solves and times rewind, replay and snapshot for a fixed suffix
+whose first solve becomes a one-millisecond personal best.
+
+At 100,000 solves the median replay time fell 36.1%. A separate untimed
+pass wrapped the Wasm exports and counted the actual calls. The previous
+stream made 400,000 pushes and four resets. The new one made 100,000
+pushes, one reset and 115 reads for improved averages. Both produced
+128 record events, including singles.
+
+The four exported linear memory buffers totaled 262,144 bytes. The new
+stream uses one 65,536-byte buffer, a 75% reduction. This excludes the
+JavaScript heap, compiled code and other runtime overhead. The raw Wasm
+module grew from 4,555 to 8,086 bytes. See the [native counter
+comparison](profiling.md#native-record-detection) for a separate view.
+
+A decreasing sequence of 1,000 clean solves triggers an improvement on
+every complete window. Each push can then require four additional reads.
+An earlier run measured 0.4847 ms before and 0.4876 ms after for this
+case. The difference changed sign in the run above. There is no consistent
+speedup for this workload. Tail measurements also vary with garbage
+collection and system load. All runs exclude worker transport, sorting
+by timestamp, persistent storage and UI rendering.
