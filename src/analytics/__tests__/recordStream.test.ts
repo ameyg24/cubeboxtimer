@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { history } from "../../../scripts/rollingData";
+import * as wasm from "../rollingWasm";
 import { createRecordStream } from "../recordStream";
 import { computeRecordHistory } from "../records";
 
@@ -90,4 +91,27 @@ it("restores windows with no valid prior averages after an all-DNF prefix", () =
   const suffix = solves.slice(0, 110).map(s => ({ ...s, penalty: "+2" as const }));
   suffix.forEach(s => stream.push(s));
   expect(stream.snapshot()).toEqual(computeRecordHistory([...prefix, ...suffix]));
+});
+
+it("reads each improved mark once and skips getters on all other arrivals", () => {
+  const kernel = wasm.createRecordKernel()!;
+  const read = vi.fn(kernel.recordBest);
+  const factory = vi.spyOn(wasm, "createRecordKernel").mockReturnValue({
+    pushRecords: kernel.pushRecords, resetRecords: kernel.resetRecords,
+    seedRecords: kernel.seedRecords, recordBest: read,
+  });
+  try {
+    const stream = createRecordStream()!;
+    const flat = solves.map(s => ({ ...s, millis: 12000, penalty: null }));
+    flat.forEach(s => stream.push(s));
+    expect(factory).toHaveBeenCalledTimes(1);
+    expect(read.mock.calls).toEqual([[0], [1], [2], [3]]);
+    read.mockClear();
+    stream.rewind(flat.slice(0, 200));
+    flat.slice(200).forEach(s => stream.push(s));
+    expect(read).not.toHaveBeenCalled();
+    expect(factory).toHaveBeenCalledTimes(1);
+  } finally {
+    factory.mockRestore();
+  }
 });
