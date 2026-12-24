@@ -53,3 +53,29 @@ across the JS/Wasm boundary using precomputed inputs and preallocated output.
 It excludes module compilation, object conversion, worker delivery and UI
 rendering. The [adapter benchmark](README.md#local-measurements) includes
 input checks and the cost of building JavaScript result objects.
+
+## Native record detection
+
+Run `npm run profile:records` to isolate the arithmetic in the
+[combined record kernel](records.md). The [driver](recordProfile.cpp)
+models the previous layout with four generic windows and moves the old
+TypeScript comparisons into native C++ for this experiment. Both paths
+use the same fixture, accumulate a checksum of all changed averages
+and execute without a JavaScript boundary. Each process makes 20 passes
+over 100,000 solves. Across all twelve processes the count was 2,300
+improved averages per process with an identical checksum.
+
+The [runner](recordProfile.sh) alternates order for six pairs. On Apple
+M4 with Apple Clang 17.0.0 and `-O3`, macOS `/usr/bin/time -l` reported
+the following medians from [per-process counters](results/m4-record-counters.csv).
+These cover the entire process, including setup and checksum work.
+
+| Layout | Instructions per solve | Cycles per solve |
+|---|---:|---:|
+| Four generic windows | 996.593 | 470.138 |
+| Combined windows | 1015.472 | 461.647 |
+
+The combined layout retired slightly more instructions and used slightly
+fewer cycles. These small differences do not explain the larger change
+in [Node replay time](records.md#paired-replay). That comparison also
+changes the language boundary, call count and number of instances.
