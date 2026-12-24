@@ -126,5 +126,10 @@ function footprint(create: Factory) {
   }
 }
 const [before, after] = factories.map(footprint);
+const averageRecords = computeRecordHistory(data).history.filter(mark => mark.recordType !== "single");
+deepStrictEqual(before.calls, { reset: 4, push: data.length * 4 });
+deepStrictEqual(after.calls, { resetRecords: 1, pushRecords: data.length, recordBest: averageRecords.length });
+deepStrictEqual([before.instances, after.instances], [4, 1]);
+deepStrictEqual([before.bytes, after.bytes], [4 * 65536, 65536]);
 deepStrictEqual(after.records, before.records);
 process.stdout.write(JSON.stringify({ before, after }) + "\n");
