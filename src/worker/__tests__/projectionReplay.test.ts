@@ -103,7 +103,7 @@ it("keeps a background event edit when switching record streams", () => {
 });
 
 it("preserves record equivalence when WebAssembly cannot initialize", () => {
-  const kernel = vi.spyOn(wasm, "createRollingKernel").mockReturnValue(null);
+  const kernel = vi.spyOn(wasm, "createRecordKernel").mockReturnValue(null);
   try {
     const check = replay();
     const a = session("a", rows(270));

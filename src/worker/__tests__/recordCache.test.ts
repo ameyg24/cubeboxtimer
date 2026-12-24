@@ -12,46 +12,53 @@ const full = (solves: TimedSolve[]) => computeRecordHistory(toChronological(solv
 afterEach(() => vi.restoreAllMocks());
 
 function observeUpdates() {
-  const create = wasm.createRollingKernel;
-  const pushed = vi.fn();
-  vi.spyOn(wasm, "createRollingKernel").mockImplementation(n => {
-    const kernel = create(n)!;
+  const create = wasm.createRecordKernel;
+  const pushed = vi.fn(), seeded = vi.fn();
+  vi.spyOn(wasm, "createRecordKernel").mockImplementation(() => {
+    const kernel = create()!;
     return {
-      reset: kernel.reset,
-      push(ms, penalty) {
-        pushed(n);
-        return kernel.push(ms, penalty);
+      resetRecords: kernel.resetRecords,
+      recordBest: kernel.recordBest,
+      pushRecords(ms, penalty) {
+        pushed(ms);
+        return kernel.pushRecords(ms, penalty);
+      },
+      seedRecords(ms, penalty, distance) {
+        seeded(distance);
+        return kernel.seedRecords(ms, penalty, distance);
       },
     };
   });
-  return pushed;
+  return { pushed, seeded };
 }
 
-it("reuses all four kernels even with fresh objects and changed review metadata", () => {
+it("reuses the combined kernel even with fresh objects and changed review metadata", () => {
   const rows = data();
   const expected = full(rows);
-  const pushes = observeUpdates();
+  const { pushed, seeded } = observeUpdates();
   const cache = createRecordCache();
   cache.compute("A", rows.slice(0, -1));
-  pushes.mockClear();
+  pushed.mockClear();
   const fresh = rows.map(s => ({ ...s, reviewed: true }));
   expect(cache.compute("A", fresh)).toEqual(expected);
-  expect(pushes.mock.calls.flat()).toEqual([5, 12, 50, 100]);
-  pushes.mockClear();
+  expect(pushed.mock.calls.flat()).toEqual([rows[rows.length - 1].millis]);
+  expect(seeded).not.toHaveBeenCalled();
+  pushed.mockClear();
   expect(cache.compute("A", structuredClone(rows))).toEqual(expected);
-  expect(pushes).not.toHaveBeenCalled();
+  expect(pushed).not.toHaveBeenCalled();
 });
 
 it("reuses earlier PBs and seeds just the preceding n-1 solves per window", () => {
   const rows = data();
   const edit = rows.map((s, i) => i === 350 ? { ...s, penalty: "DNF" as const, millis: 1 } : s);
   const expected = full(edit);
-  const pushes = observeUpdates();
+  const { pushed, seeded } = observeUpdates();
   const cache = createRecordCache();
   cache.compute("A", rows);
-  pushes.mockClear();
+  pushed.mockClear();
   expect(cache.compute("A", edit)).toEqual(expected);
-  expect(pushes).toHaveBeenCalledTimes(4 + 11 + 49 + 99 + 4 * 10);
+  expect(pushed).toHaveBeenCalledTimes(10);
+  expect(seeded.mock.calls.flat()).toEqual(Array.from({ length: 99 }, (_, i) => 99 - i));
 });
 
 it("removes deleted records and computes the next PB against surviving marks", () => {
@@ -112,7 +119,7 @@ it("can shrink below the streaming threshold and grow again", () => {
 it("returns the reference result if a streaming window cannot be created", () => {
   const rows = data();
   const expected = full(rows);
-  vi.spyOn(wasm, "createRollingKernel").mockReturnValue(null);
+  vi.spyOn(wasm, "createRecordKernel").mockReturnValue(null);
   expect(createRecordCache().compute("A", rows)).toEqual(expected);
 });
 

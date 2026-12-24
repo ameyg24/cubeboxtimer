@@ -1,16 +1,12 @@
 import { AVERAGE_WINDOWS, emptyHistory, recordIfFaster, RECORD_TYPES } from "./records";
 import type { RecordHistoryResult, TimedSolve } from "./records";
-import { createRollingKernel, penaltyCode, type RollingKernel } from "./rollingWasm";
+import { createRecordKernel, penaltyCode } from "./rollingWasm";
 import { effectiveMillis, isValidSolve } from "./time";
 
-/** One independent C++ window per record type. Callers validate millis before pushing. */
+/** Four rolling windows share one Wasm instance. Callers validate millis before pushing. */
 export function createRecordStream() {
-  const windows: Array<(typeof AVERAGE_WINDOWS)[number] & { kernel: RollingKernel }> = [];
-  for (const { type, n } of AVERAGE_WINDOWS) {
-    const kernel = createRollingKernel(n);
-    if (!kernel) return null;
-    windows.push({ type, n, kernel });
-  }
+  const kernel = createRecordKernel();
+  if (!kernel) return null;
   const result = emptyHistory();
   // Map each PB to its chronological position, even when IDs or timestamps repeat.
   const positions: number[] = [];
@@ -18,11 +14,15 @@ export function createRecordStream() {
 
   return {
     push(solve: TimedSolve) {
+      const mask = kernel.pushRecords(solve.millis, penaltyCode(solve.penalty));
+      if (mask < 0) throw new RangeError("Rejected record input");
       if (isValidSolve(solve)) recordIfFaster(result, "single", effectiveMillis(solve), solve);
-      const code = penaltyCode(solve.penalty);
-      for (const { type, kernel } of windows) {
-        const value = kernel.push(solve.millis, code);
-        if (value >= 0) recordIfFaster(result, type, value, solve);
+      // Read only improved averages, preserving single, ao5, ao12, ao50,
+      // ao100 order on simultaneous records.
+      if (mask) {
+        for (let i = 0; i < AVERAGE_WINDOWS.length; ++i) {
+          if (mask & (1 << i)) recordIfFaster(result, AVERAGE_WINDOWS[i].type, kernel.recordBest(i), solve);
+        }
       }
       while (positions.length < result.history.length) positions.push(count);
       count++;
@@ -38,10 +38,14 @@ export function createRecordStream() {
       for (const { recordType, valueMs, timestamp, solveId } of result.history) {
         result.currentRecords[recordType] = { valueMs, timestamp, solveId };
       }
-      for (const { n, kernel } of windows) {
-        kernel.reset(n);
-        for (let i = Math.max(0, count - n + 1); i < count; i++) {
-          kernel.push(prefix[i].millis, penaltyCode(prefix[i].penalty));
+      const marks = result.currentRecords;
+      kernel.resetRecords(marks.ao5?.valueMs ?? -1, marks.ao12?.valueMs ?? -1,
+        marks.ao50?.valueMs ?? -1, marks.ao100?.valueMs ?? -1);
+      // The longest window needs 99 retained solves. C++ routes each
+      // seed to only the windows that will still need it on the next push.
+      for (let i = Math.max(0, count - 99); i < count; ++i) {
+        if (!kernel.seedRecords(prefix[i].millis, penaltyCode(prefix[i].penalty), count - i)) {
+          throw new RangeError("Rejected record seed");
         }
       }
     },
