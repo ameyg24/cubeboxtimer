@@ -1,6 +1,12 @@
 #pragma once
 
 namespace cubebox {
+// A DNF ignores its raw duration. All other keys need +2 headroom
+// and must remain strictly below the DNF sentinel.
+constexpr bool validArrival(unsigned ms, unsigned penalty) {
+    return penalty <= 2 && (penalty == 2 || ms <= 0xffffffffu - 2001);
+}
+
 // Contiguous alternative for short windows. Equal keys are interchangeable.
 template<unsigned Capacity>
 class FlatWindow {
@@ -27,7 +33,7 @@ public:
 
     double push(unsigned ms, unsigned penalty) {
         constexpr unsigned dnf = 0xffffffffu;
-        if (!width || penalty > 2 || (penalty != 2 && ms > dnf - 2001)) return -3;
+        if (!width || !validArrival(ms, penalty)) return -3;
         const unsigned value = penalty == 2 ? dnf : ms + penalty * 2000;
         if (size < width) {
             const unsigned pos = lower(value);
