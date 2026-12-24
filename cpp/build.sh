@@ -6,6 +6,7 @@ trap 'rm -rf "$tmp"' EXIT
 # for the stack and limit the entire instance to one 64 KiB Wasm page.
 "${ZIG:-zig}" c++ -target wasm32-freestanding -std=c++20 -O3 -nostdlib -Wl,-z,stack-size=32768 -Wl,--max-memory=65536 \
   -fno-exceptions -fno-rtti -Wl,--no-entry -Wl,--export=reset -Wl,--export=push \
+  -Wl,--export=resetRecords -Wl,--export=seedRecords -Wl,--export=pushRecords -Wl,--export=recordBest \
   -Wl,--export=resetSession -Wl,--export=pushSession \
   -Wl,--export=best5 -Wl,--export=worst5 -Wl,--export=best12 \
   -Wl,--strip-all cpp/wasm.cpp -o "$tmp/rolling.wasm"
