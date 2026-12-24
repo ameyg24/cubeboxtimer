@@ -18,12 +18,26 @@ class RecordWindows {
     }
 
 public:
-    void reset() {
+    void reset(double a = -1, double b = -1, double c = -1, double d = -1) {
         five.reset(5);
         twelve.reset(12);
         fifty.reset(50);
         hundred.reset(100);
-        for (double& mark : marks) mark = -1;
+        marks[0] = a;
+        marks[1] = b;
+        marks[2] = c;
+        marks[3] = d;
+    }
+
+    // Seed in chronological order, counting down to distance 1 at the
+    // final retained solve. No seed can establish a new personal best.
+    bool seed(unsigned ms, unsigned penalty, unsigned distance) {
+        if (!distance || distance >= 100 || !validArrival(ms, penalty)) return false;
+        if (distance < 5) five.push(ms, penalty);
+        if (distance < 12) twelve.push(ms, penalty);
+        if (distance < 50) fifty.push(ms, penalty);
+        hundred.push(ms, penalty);
+        return true;
     }
 
     // Reject before advancing any window. Warmup and DNF set no bits.
