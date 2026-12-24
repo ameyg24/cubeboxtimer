@@ -115,3 +115,17 @@ it("reads each improved mark once and skips getters on all other arrivals", () =
     factory.mockRestore();
   }
 });
+
+it("does not publish a single or advance record positions on rejected input", () => {
+  const stream = createRecordStream()!;
+  const prefix = solves.slice(0, 100);
+  prefix.forEach(s => stream.push(s));
+  const before = stream.snapshot();
+  expect(() => stream.push({ id: "invalid", millis: 0xffffffff, penalty: "+2" })).toThrow(RangeError);
+  expect(stream.snapshot()).toEqual(before);
+  const pb = { id: "best", millis: 1 };
+  stream.push(pb);
+  expect(stream.snapshot()).toEqual(computeRecordHistory([...prefix, pb]));
+  stream.rewind(prefix);
+  expect(stream.snapshot()).toEqual(before);
+});
