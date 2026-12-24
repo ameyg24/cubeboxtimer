@@ -45,3 +45,27 @@ for (const n of [256, 1000, 100000]) {
   const input = data.slice(0, n);
   compare(`Replay ${n}`, 101, create => () => replay(create, input).snapshot(), computeRecordHistory(input));
 }
+
+// Consecutive appends to a live stream. Keep the snapshot and comparisons
+// outside the timer to resolve the steady-state cost of a batch.
+function appends() {
+  const batch = 256;
+  const rounds = 301;
+  const startAt = data.length - batch * (rounds + 5);
+  const streams = factories.map(create => replay(create, data.slice(0, startAt)));
+  const samples: number[][] = [[], []];
+  for (let i = 0; i < rounds + 5; ++i) {
+    const offset = startAt + i * batch;
+    for (const side of i % 2 ? [0, 1] : [1, 0]) {
+      const stream = streams[side];
+      const start = performance.now();
+      for (let j = offset; j < offset + batch; ++j) stream.push(data[j]);
+      const elapsed = performance.now() - start;
+      if (i >= 5) samples[side].push(elapsed);
+    }
+    deepStrictEqual(streams[0].snapshot(), streams[1].snapshot());
+  }
+  deepStrictEqual(streams[1].snapshot(), computeRecordHistory(data));
+  process.stdout.write(`| Append ${batch} | ${rounds} | ${timings(samples[0])} | ${timings(samples[1])} |\n`);
+}
+appends();
