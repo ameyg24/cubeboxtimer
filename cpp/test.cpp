@@ -245,7 +245,24 @@ void recordReplay() {
     }
 }
 
+void recordBoundaries() {
+    cubebox::RecordWindows stream;
+    stream.reset();
+    for (unsigned i = 1; i <= 105; ++i) {
+        const int expected = (i >= 5) + 2 * (i >= 12) + 4 * (i >= 50) + 8 * (i >= 100);
+        assert(stream.push(10000 - i, 0) == expected);
+    }
+    stream.reset();
+    for (unsigned i = 0; i < 4; ++i) assert(stream.best(i) == -1);
+    assert(stream.best(4) == -1 && stream.best(UINT32_MAX) == -1);
+    for (unsigned i = 1; i <= 220; ++i) {
+        const int expected = (i == 5) + 2 * (i == 12) + 4 * (i == 50) + 8 * (i == 100);
+        assert(stream.push(i % 2 ? 8000 : 10000, i % 2) == expected);
+    }
+}
+
 int main() {
+    recordBoundaries();
     recordReplay();
     sessionDnfRecovery();
     sessionRejection();
