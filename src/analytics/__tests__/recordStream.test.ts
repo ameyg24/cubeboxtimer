@@ -69,3 +69,14 @@ it("drops removed thresholds even when replacement averages lose to deleted reco
   expect(result).toEqual(computeRecordHistory([...retained, ...replacement]));
   expect(result.currentRecords.ao100?.valueMs).toBe(9000);
 });
+
+it("keeps a zero record across rewind while rebuilding still-incomplete larger windows", () => {
+  const stream = createRecordStream()!;
+  const zero = solves.slice(0, 12).map(s => ({ ...s, millis: 0, penalty: null }));
+  const later = solves.slice(12, 120).map(s => ({ ...s, millis: 15000, penalty: null }));
+  [...zero, ...later].forEach(s => stream.push(s));
+  stream.rewind(zero);
+  later.forEach(s => stream.push(s));
+  expect(stream.snapshot()).toEqual(computeRecordHistory([...zero, ...later]));
+  expect(stream.snapshot().currentRecords.ao12?.valueMs).toBe(0);
+});
