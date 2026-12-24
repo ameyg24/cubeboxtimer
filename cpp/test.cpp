@@ -285,7 +285,28 @@ void recordDnf() {
     for (unsigned i = 0; i < 4; ++i) assert(stream.best(i) == UINT32_MAX - 1);
 }
 
+void recordRewind() {
+    const auto solves = history(550);
+    for (unsigned cut : {0u, 4u, 5u, 11u, 12u, 49u, 50u, 99u, 100u, 420u}) {
+        cubebox::RecordWindows uninterrupted, restored;
+        uninterrupted.reset();
+        for (unsigned i = 0; i < cut; ++i) uninterrupted.push(solves[i].ms, solves[i].penalty);
+        restored.reset(uninterrupted.best(0), uninterrupted.best(1),
+                       uninterrupted.best(2), uninterrupted.best(3));
+        for (unsigned distance = std::min(cut, 99u); distance; --distance) {
+            const auto s = solves[cut - distance];
+            assert(restored.seed(s.ms, s.penalty, distance));
+        }
+        for (unsigned i = cut; i < solves.size(); ++i) {
+            const auto s = solves[i];
+            assert(restored.push(s.ms, s.penalty) == uninterrupted.push(s.ms, s.penalty));
+            for (unsigned j = 0; j < 4; ++j) assert(restored.best(j) == uninterrupted.best(j));
+        }
+    }
+}
+
 int main() {
+    recordRewind();
     recordDnf();
     recordRejection();
     recordBoundaries();
