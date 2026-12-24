@@ -6,6 +6,13 @@ export interface RollingKernel {
   push(millis: number, penalty: number): number;
 }
 
+export interface RecordKernel {
+  resetRecords(five: number, twelve: number, fifty: number, hundred: number): void;
+  seedRecords(ms: number, penalty: number, distance: number): number;
+  pushRecords(ms: number, penalty: number): number;
+  recordBest(index: number): number;
+}
+
 interface SessionKernel {
   resetSession(): void;
   pushSession(millis: number, penalty: number): number;
@@ -33,11 +40,18 @@ function instantiate() {
   const compiled = compile();
   if (!compiled) return null;
   try {
-    return new WebAssembly.Instance(compiled).exports as unknown as RollingKernel & SessionKernel;
+    return new WebAssembly.Instance(compiled).exports as unknown as RollingKernel & SessionKernel & RecordKernel;
   } catch {
     // A compiled module can still fail to reserve linear memory.
     return null;
   }
+}
+
+export function createRecordKernel(): RecordKernel | null {
+  const kernel = instantiate();
+  if (!kernel) return null;
+  kernel.resetRecords(-1, -1, -1, -1);
+  return kernel;
 }
 
 export function createRollingKernel(width: number): RollingKernel | null {
