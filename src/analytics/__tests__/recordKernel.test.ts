@@ -70,3 +70,13 @@ it("leaves every window intact when a duration or penalty is rejected", () => {
   expect(kernel.pushRecords(10, 0)).toBe(8);
   expect(kernel.recordBest(3)).toBe(10);
 });
+
+it("restores fractional marks exactly while seeding only retained inputs", () => {
+  const kernel = createRecordKernel()!;
+  kernel.resetRecords(0, 2 / 3, 123.125, -1);
+  expect(kernel.seedRecords(1, 0, 0)).toBe(0);
+  expect(kernel.seedRecords(1, 0, 100)).toBe(0);
+  for (let i = 99; i > 0; --i) expect(kernel.seedRecords(5000, 0, i)).toBe(1);
+  expect(kernel.pushRecords(5000, 0)).toBe(8);
+  expect([0, 1, 2, 3].map(i => kernel.recordBest(i))).toEqual([0, 2 / 3, 123.125, 5000]);
+});
