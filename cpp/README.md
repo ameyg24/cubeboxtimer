@@ -39,7 +39,7 @@ The [Node benchmark](../scripts/rollingBench.ts) checks exact equality against T
 
 ## Boundary and failure modes
 
-The app dispatches 5, 12, 50 and 100 windows for histories of at least 256 solves to the [adapter](../src/analytics/rollingWasm.ts). This conservative threshold limits instance setup on short histories. Standalone batch calculations use fresh windows. The worker retains four C++ windows across [incremental personal record updates](../docs/architecture/overview.md#personal-records-recordsts).
+The app dispatches 5, 12, 50 and 100 windows for histories of at least 256 solves to the [adapter](../src/analytics/rollingWasm.ts). This conservative threshold limits instance setup on short histories. Standalone batch calculations use fresh windows. The [record stream](records.md) retains four capacity-specific C++ windows in one Wasm instance across [incremental personal record updates](../docs/architecture/overview.md#personal-records-recordsts).
 
 The ABI accepts unsigned integer milliseconds and penalty codes 0 (clean), 1 (+2), 2 (DNF). A DNF sorts last as UINT32_MAX. Reserving 2,000 ms of headroom prevents overflow. Trim ceil(w/20) from each end and report DNF if any remain. Negative result codes distinguish warmup (-1), DNF (-2) and invalid input (-3). The adapter uses the original TypeScript implementation for unsupported inputs or unavailable Wasm compilation.
 
@@ -64,7 +64,7 @@ Ratios use unrounded times. Both compute columns exclude the clone. At 1M
 solves the clone alone took longer than the cached update. This measurement
 does not include UI, scheduling, persistence or a browser message round trip.
 
-A separate loop warms up with 10,000 solves, then times 100,000 pushes into
+The original four-instance benchmark warmed up with 10,000 solves, then timed 100,000 pushes into
 the live record stream. p50/p95/p99 were 0.458/0.542/0.584 microseconds,
 including timer overhead. These timings cover four rolling windows and PB
 detection only. Prefix validation and snapshot copies occur outside this loop.

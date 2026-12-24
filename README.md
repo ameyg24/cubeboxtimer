@@ -17,7 +17,13 @@ from **151.3 ms to 10.9 ms** on 100,000 synthetic solves in Node. Each Wasm
 instance now uses one 64 KiB page of linear memory.
 [See the paired benchmark and memory tradeoffs](cpp/session.md).
 
-The worker keeps four C++ rolling windows alive across updates. On 100,000
+The worker runs four C++ windows in one Wasm instance. A bitmask identifies
+new personal bests, so JavaScript reads only the averages that improved.
+This cut linear memory per stream from **256 KiB to 64 KiB** and median
+record replay time from **30.02 ms to 19.18 ms** on 100,000 synthetic solves
+in Node. [See paired measurements and tradeoffs](cpp/records.md#paired-replay).
+
+Earlier optimizations focused on individual updates. On 100,000
 synthetic solves, skipping redundant history scans cut median time for
 delivery and record computation from **1.21 ms to 0.23 ms** for an ordered
 append and **2.72 ms to 0.31 ms** for an append to an earlier session in
@@ -123,6 +129,9 @@ The app is served at http://localhost:5173 (or the port shown in your terminal).
 | `npm run profile:cpp` | Measure process counters for the prior array, updated array and AVL tree |
 | `npm run benchmark:projection` | Compare dashboard and worker preparation through the cloned record response |
 | `npm run benchmark:delivery` | Compare snapshot and patch delivery through two worker cores |
+| `npm run verify:record-kernel` | Check masks, marks and timeline against full TypeScript sorting |
+| `npm run profile:records` | Measure native counters for separate and combined window layouts |
+| `npm run benchmark:record-kernel` | Compare Wasm record replay, suffix edits, calls and linear memory |
 | `npm run benchmark:records` | Compare incremental record updates against full replay and measure cloning separately |
 | `npm run verify:matched` | Check published forecast errors against 1,000 deterministic histories |
 | `npm run benchmark:models` | Walk-forward model benchmark on a committed sample dataset |
