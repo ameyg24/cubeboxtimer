@@ -82,3 +82,7 @@ for (const length of [1, 1000]) {
     };
   }, computeRecordHistory(prefix.concat(replacement)));
 }
+
+// Every complete average sets a PB. Stress the cost of reading every bit.
+const improving = data.slice(0, 1000).map((s, i) => ({ ...s, millis: 6000 - i, penalty: null }));
+compare("Improving 1000", 101, create => () => replay(create, improving).snapshot(), computeRecordHistory(improving));
