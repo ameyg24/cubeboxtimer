@@ -80,3 +80,14 @@ it("keeps a zero record across rewind while rebuilding still-incomplete larger w
   expect(stream.snapshot()).toEqual(computeRecordHistory([...zero, ...later]));
   expect(stream.snapshot().currentRecords.ao12?.valueMs).toBe(0);
 });
+
+it("restores windows with no valid prior averages after an all-DNF prefix", () => {
+  const stream = createRecordStream()!;
+  const prefix = solves.slice(0, 100).map(s => ({ ...s, penalty: "DNF" as const }));
+  [...prefix, ...solves].forEach(s => stream.push(s));
+  stream.rewind(prefix);
+  expect(stream.snapshot().history).toHaveLength(0);
+  const suffix = solves.slice(0, 110).map(s => ({ ...s, penalty: "+2" as const }));
+  suffix.forEach(s => stream.push(s));
+  expect(stream.snapshot()).toEqual(computeRecordHistory([...prefix, ...suffix]));
+});
