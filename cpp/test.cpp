@@ -274,7 +274,19 @@ void recordRejection() {
     for (unsigned i = 0; i < 4; ++i) assert(stream.best(i) == 11000);
 }
 
+void recordDnf() {
+    cubebox::RecordWindows stream;
+    stream.reset();
+    for (unsigned i = 0; i < 100; ++i) assert(stream.push(UINT32_MAX, 2) == 0);
+    for (unsigned i = 1; i <= 100; ++i) {
+        const int expected = (i == 4) + 2 * (i == 11) + 4 * (i == 47) + 8 * (i == 95);
+        assert(stream.push(UINT32_MAX - 2001, 1) == expected);
+    }
+    for (unsigned i = 0; i < 4; ++i) assert(stream.best(i) == UINT32_MAX - 1);
+}
+
 int main() {
+    recordDnf();
     recordRejection();
     recordBoundaries();
     recordReplay();
