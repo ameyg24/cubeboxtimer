@@ -122,9 +122,17 @@ may arrive between record queries. The C++ windows change only on a query.
   timestamps or excess pending work require full checking on the next query.
   A rejected patch changes neither the plan nor the dataset.
 
-On rewind, the worker discards records from the cut, reconstructs marks from
-surviving records, seeds each window with at most its last n−1 solves (163
-pushes total), then replays the suffix. Position-based checkpoints handle
+The record stream owns [one Wasm instance](../../cpp/records.md) containing
+four C++ rolling windows. Each arrival returns a bitmask indicating strict
+improvements to ao5, ao12, ao50 and ao100. TypeScript reads only those
+averages and stores IDs, timestamps and previous marks in the timeline.
+A single-solve record appears first when several marks improve together.
+
+On rewind the worker discards records from the cut and restores the four
+thresholds from the surviving timeline. It sends up to 99 chronological
+prefix solves to Wasm once each. C++ routes each input to windows that
+need it, for at most 163 internal window updates. The worker then replays
+the changed suffix. Position-based checkpoints handle
 repeated IDs and timestamps. Switching the requested event, removing an event
 or restarting the worker drops the state. Short histories, unsupported times
 and unavailable Wasm use full replay.
