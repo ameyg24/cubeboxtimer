@@ -1,6 +1,8 @@
 #include "rolling.hpp"
 #include "flat.hpp"
 #include "session.hpp"
+#include "records.hpp"
+#include "fixture.hpp"
 #include "reference.hpp"
 #include <cassert>
 #include <cstdint>
@@ -8,6 +10,7 @@
 #include <vector>
 
 // Wide benchmark specializations must not enlarge the app's working set.
+static_assert(sizeof(cubebox::RecordWindows) == 1416);
 static_assert(sizeof(cubebox::SessionExtrema) == 184);
 static_assert(sizeof(cubebox::Flat) == 812);
 static_assert(sizeof(cubebox::Rolling) == 1624);
@@ -220,7 +223,30 @@ void sessionDnfRecovery() {
     assert(stats.best5() == expected && stats.worst5() == expected && stats.best12() == expected);
 }
 
+void recordReplay() {
+    cubebox::RecordWindows stream;
+    stream.reset();
+    constexpr unsigned widths[] = {5, 12, 50, 100};
+    double best[] = {-1, -1, -1, -1};
+    std::vector<unsigned> input;
+    for (const auto& s : history()) {
+        input.push_back(s.penalty == 2 ? UINT32_MAX : s.ms + s.penalty * 2000);
+        int expected = 0;
+        for (unsigned i = 0; i < 4; ++i) {
+            if (input.size() < widths[i]) continue;
+            const double value = reference({input.end() - widths[i], input.end()});
+            if (value >= 0 && (best[i] < 0 || value < best[i])) {
+                best[i] = value;
+                expected |= 1 << i;
+            }
+        }
+        assert(stream.push(s.ms, s.penalty) == expected);
+        for (unsigned i = 0; i < 4; ++i) assert(stream.best(i) == best[i]);
+    }
+}
+
 int main() {
+    recordReplay();
     sessionDnfRecovery();
     sessionRejection();
     sessionReplay();
