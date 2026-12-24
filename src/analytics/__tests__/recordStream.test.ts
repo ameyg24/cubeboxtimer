@@ -55,3 +55,17 @@ it("keeps interleaved streams independent", () => {
   expect(a.snapshot()).toEqual(computeRecordHistory(solves));
   expect(b.snapshot()).toEqual(computeRecordHistory(disqualified));
 });
+
+it("drops removed thresholds even when replacement averages lose to deleted records", () => {
+  const stream = createRecordStream()!;
+  const flat = (millis: number) => solves.slice(0, 120).map(s => ({ ...s, millis, penalty: null }));
+  const retained = flat(20000);
+  retained.forEach(s => stream.push(s));
+  flat(1000).forEach(s => stream.push(s));
+  stream.rewind(retained);
+  const replacement = flat(9000);
+  replacement.forEach(s => stream.push(s));
+  const result = stream.snapshot();
+  expect(result).toEqual(computeRecordHistory([...retained, ...replacement]));
+  expect(result.currentRecords.ao100?.valueMs).toBe(9000);
+});
