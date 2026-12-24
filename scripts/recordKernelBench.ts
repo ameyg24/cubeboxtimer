@@ -69,3 +69,16 @@ function appends() {
   process.stdout.write(`| Append ${batch} | ${rounds} | ${timings(samples[0])} | ${timings(samples[1])} |\n`);
 }
 appends();
+
+for (const length of [1, 1000]) {
+  const prefix = data.slice(0, -length);
+  const replacement = data.slice(-length).map((s, i) => i === 0 ? { ...s, millis: 1, penalty: null } : s);
+  compare(`Replace last ${length}`, 301, create => {
+    const stream = replay(create, data);
+    return () => {
+      stream.rewind(prefix);
+      for (const solve of replacement) stream.push(solve);
+      return stream.snapshot();
+    };
+  }, computeRecordHistory(prefix.concat(replacement)));
+}
