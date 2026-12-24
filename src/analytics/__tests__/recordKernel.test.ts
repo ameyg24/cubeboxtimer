@@ -61,3 +61,12 @@ it("does not expose incomplete windows or count tied averages twice", () => {
   expect(kernel.recordBest(4)).toBe(-1);
   expect(kernel.recordBest(-1)).toBe(-1);
 });
+
+it("leaves every window intact when a duration or penalty is rejected", () => {
+  const kernel = createRecordKernel()!;
+  for (let i = 0; i < 99; ++i) kernel.pushRecords(10, 0);
+  expect(kernel.pushRecords(0xffffffff - 2000, 1)).toBe(-1);
+  expect(kernel.pushRecords(0, 3)).toBe(-1);
+  expect(kernel.pushRecords(10, 0)).toBe(8);
+  expect(kernel.recordBest(3)).toBe(10);
+});
