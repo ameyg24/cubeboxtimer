@@ -261,7 +261,21 @@ void recordBoundaries() {
     }
 }
 
+void recordRejection() {
+    cubebox::RecordWindows stream;
+    stream.reset();
+    for (unsigned i = 0; i < 99; ++i) {
+        assert(stream.push(11000, 0) >= 0);
+        assert(stream.push(0, 3) == -1);
+        assert(stream.push(UINT32_MAX - 2000, 1) == -1);
+    }
+    assert(stream.best(3) == -1);
+    assert(stream.push(11000, 0) == 8);
+    for (unsigned i = 0; i < 4; ++i) assert(stream.best(i) == 11000);
+}
+
 int main() {
+    recordRejection();
     recordBoundaries();
     recordReplay();
     sessionDnfRecovery();
