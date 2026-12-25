@@ -82,3 +82,40 @@ export function applyPatch(dataset: WorkerDataset, version: number, message: Pat
   }
   return { solvesByEvent, competitions: message.competitions ?? dataset.competitions };
 }
+
+interface WorkerPatchResult {
+  dataset: WorkerDataset;
+  /** Previous rows for a single in-place edit, used only during cache update. */
+  displaced?: SolvesByEvent[string];
+}
+
+/**
+ * One patcher per worker snapshot. Only pass protocol-validated messages.
+ * A successful call consumes the previous dataset. The worker never shares
+ * its private arrays with senders or keeps old versions of its dataset.
+ */
+export function createWorkerPatcher() {
+  const owned = new WeakSet<SolvesByEvent[string]>();
+  return (dataset: WorkerDataset, version: number, message: PatchMessage): WorkerPatchResult => {
+    if (version !== message.baseVersion) throw new Error("patch base version mismatch");
+    const change = message.changes.length === 1 ? message.changes[0] : undefined;
+    if (change && change.insert.length <= MAX_PATCH_ROWS && change.remove <= MAX_PATCH_ROWS) {
+      const rows = checkedRows(dataset.solvesByEvent, change);
+      if (owned.has(rows)) {
+        const next = {
+          solvesByEvent: dataset.solvesByEvent,
+          competitions: message.competitions ?? dataset.competitions,
+        };
+        const displaced = rows.splice(change.start, change.remove, ...change.insert);
+        return { dataset: next, displaced };
+      }
+    }
+
+    // The first edit detaches the group even if two input keys alias.
+    // Multi-event updates stage every change before publishing anything.
+    // Large removals avoid materializing the deleted range with splice.
+    const next = applyPatch(dataset, version, message);
+    for (const { event } of message.changes) owned.add(next.solvesByEvent[event]);
+    return { dataset: next };
+  };
+}
