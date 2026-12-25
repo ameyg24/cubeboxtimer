@@ -143,3 +143,48 @@ This synthetic benchmark excludes the React state update, render, actual
 thread scheduling, storage and networking. Tail measurements vary with
 machine load. In the first run, for example, split-session p99 totals were
 43.8109 and 5.0092 ms. These results cannot predict production frame times.
+
+## Private worker arrays
+
+Run `npm ci` and `npm run benchmark:worker-buffers` with
+[275bff1](https://github.com/ameyg24/cubeboxtimer/commit/275bff1bf4aab61301e357578c6b8f4141d08d48)
+available in local Git history. The [runner](../../scripts/recordPatchBench.sh)
+extracts the previous worker and sender. Both revisions use the same
+C++20/Wasm record engine. The new worker [takes ownership on first
+edit](overview.md#versioned-updates), then reuses the array for bounded
+changes to one event.
+
+The [benchmark](../../scripts/recordPatchBench.ts) alternates execution
+order on seed-42 synthetic histories, warms up with five edits and measures
+501 pairs per scenario. It checks each one-row update and full response
+for exact equality, including the dataset version. Initial and final
+records must also match full chronological replay.
+
+**Apply** measures the worker handling an already cloned patch, including
+validation and record cache notification. **Total** starts at sender range
+detection and includes cloning the update, applying it, cloning a query,
+computing the records and cloning the response. Times are nearest-rank
+p50 / p95 / p99 in milliseconds on an Apple M4 with Node 24.13.0.
+
+| Starting solves and edit | Prior apply | Reused apply | Prior total | Reused total |
+|---|---:|---:|---:|---:|
+| 1000 ordered | 0.0018/0.0031/0.0062 | 0.0013/0.0025/0.0066 | 0.0403/0.0490/0.0627 | 0.0397/0.0462/0.0546 |
+| 25000 ordered | 0.0204/0.0305/0.0610 | 0.0013/0.0015/0.0031 | 0.0980/0.1107/0.1415 | 0.0782/0.0831/0.0938 |
+| 100000 ordered | 0.0638/0.0767/0.9497 | 0.0013/0.0019/0.0040 | 0.2140/0.2275/1.1081 | 0.1503/0.1574/0.1660 |
+| 100000 interleaved | 0.1332/0.1917/1.7307 | 0.0330/0.0367/0.0546 | 0.2927/0.3749/1.8970 | 0.1920/0.2192/0.3025 |
+| 100000 review | 0.1222/0.1406/1.1316 | 0.0010/0.0015/0.0032 | 0.2782/0.3072/1.2962 | 0.1568/0.1627/0.1903 |
+| 100000 penalty | 0.1210/0.1405/1.1897 | 0.0012/0.0023/0.0052 | 0.2722/0.3007/1.3545 | 0.1516/0.1659/0.1907 |
+| 100000 undo | 0.0568/0.0699/0.0748 | 0.0009/0.0012/0.0022 | 0.2141/0.2302/0.2535 | 0.1570/0.1646/0.1818 |
+
+Ordered appends grow the physical tail. Interleaved appends insert at
+the chronological end but before an older session in the array. Review
+toggles the first solve's flag, penalty alternates DNF and +2 on the last
+solve, and undo removes the last solve.
+
+For 100,000 starting solves, the median total for ordered appends fell
+29.8%. A separate run measured 0.2123 to 0.1460 ms. Sender range detection
+still scans row identities and middle insertions can move the entire
+suffix. The 1,000-solve case showed little change. These in-process
+measurements exclude React state changes, session preparation, scheduling
+across threads, rendering and storage. Tail values vary with machine load
+and garbage collection.
