@@ -12,7 +12,7 @@ import {
   serializeError,
 } from "./protocol";
 import type { ComputeMessage, WorkerDataset, WorkerMessage, WorkerNode } from "./protocol";
-import { applyPatch } from "./datasetPatch";
+import { createWorkerPatcher } from "./datasetPatch";
 import { createRecordCache } from "./recordCache";
 import { computeDailyStats } from "./dashboardStats";
 
@@ -74,6 +74,7 @@ export function createWorkerCore(): WorkerCore {
   let dataset: WorkerDataset | null = null;
   let datasetVersion = 0;
   const records = createRecordCache();
+  let patch = createWorkerPatcher();
 
   const error = (requestId: number, err: unknown): WorkerMessage => ({
     protocolVersion: PROTOCOL_VERSION,
@@ -97,15 +98,19 @@ export function createWorkerCore(): WorkerCore {
       if (message.type !== "compute") {
         if (message.type === "patch") {
           if (!dataset) return error(-1, new Error("patch received before initialize"));
+          let applied;
           try {
-            dataset = applyPatch(dataset, datasetVersion, message);
+            applied = patch(dataset, datasetVersion, message);
           } catch (err) {
             return error(-1, err);
           }
+          dataset = applied.dataset;
+          records.update(dataset.solvesByEvent, message.changes, applied.displaced);
         } else {
+          patch = createWorkerPatcher();
           dataset = { solvesByEvent: message.solvesByEvent, competitions: message.competitions };
+          records.update(dataset.solvesByEvent);
         }
-        records.update(dataset.solvesByEvent, message.type === "patch" ? message.changes : undefined);
         datasetVersion = message.datasetVersion;
         return {
           protocolVersion: PROTOCOL_VERSION,
