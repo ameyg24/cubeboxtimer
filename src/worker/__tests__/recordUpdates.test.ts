@@ -340,3 +340,13 @@ it("retains queued inputs through metadata-only edits without another chronology
   expect(checked).not.toHaveBeenCalled();
   expect(actual).toEqual(full(input));
 });
+
+it("replays an in-place backfill tied with the newest interleaved solve", () => {
+  const input = rows();
+  input.push(...input.splice(0, 150));
+  const worker = scenario(input);
+  worker.edit(150, 0, { ...fresh(301), id: "later" });
+  worker.edit(10, 0, { ...fresh(301), id: "earlier" });
+  expect(worker.request()).toMatchObject({ currentRecords: { single: { solveId: "earlier" } } });
+  worker.check();
+});
