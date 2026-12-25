@@ -50,3 +50,14 @@ it("returns the exact old positions for middle replacements with duplicate IDs",
   expect(rows[1]).toBe(replacement.insert[0]);
   expect(result.dataset.solvesByEvent.A).toBe(rows);
 });
+
+it("rejects stale or out-of-range writes without poisoning the next valid edit", () => {
+  const { apply, dataset, rows } = start();
+  for (const invalid of [patch(1, change(1, 1)), patch(2, change(3, 0, "x")), patch(2, change(1, 2))]) {
+    expect(() => apply(dataset, 2, invalid)).toThrow();
+    expect(rows.map(r => r.id)).toEqual(["a", "b"]);
+  }
+  const result = apply(dataset, 2, patch(2, change(0, 1)));
+  expect(result.dataset.solvesByEvent.A).toBe(rows);
+  expect(rows).toEqual([row("b")]);
+});
