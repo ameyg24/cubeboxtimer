@@ -74,3 +74,18 @@ it("stages multiple events atomically even after taking ownership of the first",
   const next = apply(result, 3, patch(3, change(0, 0, "g")));
   expect(next.dataset.solvesByEvent.A).toBe(result.solvesByEvent.A);
 });
+
+it("limits in-place insertions and avoids retaining huge deletion ranges", () => {
+  const { apply, dataset, rows } = start();
+  const insert = Array.from({ length: MAX_PATCH_ROWS }, (_, i) => row(String(i)));
+  const atLimit = apply(dataset, 2, patch(2, { ...change(1, 0), insert }));
+  expect(atLimit.dataset.solvesByEvent.A).toBe(rows);
+  expect(rows.slice(1, -1)).toEqual(insert);
+  const removed = apply(atLimit.dataset, 3, patch(3, change(0, MAX_PATCH_ROWS + 1)));
+  expect(removed.dataset.solvesByEvent.A).not.toBe(rows);
+  expect(removed.displaced).toBeUndefined();
+  expect(removed.dataset.solvesByEvent.A).toEqual([row("b")]);
+  const large = apply(removed.dataset, 4, patch(4, { ...change(1, 0), insert: [...insert, row("end")] }));
+  expect(large.dataset.solvesByEvent.A).not.toBe(removed.dataset.solvesByEvent.A);
+  expect(large.dataset.solvesByEvent.A).toHaveLength(MAX_PATCH_ROWS + 2);
+});
