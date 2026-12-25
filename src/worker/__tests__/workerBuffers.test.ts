@@ -38,3 +38,15 @@ it("reuses storage across consecutive appends and undo without returning a remov
   expect(undone.dataset.solvesByEvent.A).toBe(rows);
   expect(rows).toEqual([row("a")]);
 });
+
+it("returns the exact old positions for middle replacements with duplicate IDs", () => {
+  const { apply, dataset, rows } = start();
+  const before = rows[1];
+  const replacement = change(1, 1, "b");
+  replacement.insert[0].penalty = "DNF";
+  const result = apply(dataset, 2, patch(2, replacement));
+  expect(result.displaced?.[0]).toBe(before);
+  expect(result.displaced?.[0].penalty).toBeUndefined();
+  expect(rows[1]).toBe(replacement.insert[0]);
+  expect(result.dataset.solvesByEvent.A).toBe(rows);
+});
