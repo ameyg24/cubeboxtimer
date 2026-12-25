@@ -350,3 +350,17 @@ it("replays an in-place backfill tied with the newest interleaved solve", () => 
   expect(worker.request()).toMatchObject({ currentRecords: { single: { solveId: "earlier" } } });
   worker.check();
 });
+
+it("preserves the pending queue after a rejected update to another session", () => {
+  const input = rows();
+  const worker = scenario(input);
+  worker.edit(300, 0, fresh(300, 4));
+  worker.edit(301, 0, fresh(301, 3));
+  const failed = worker.patch([
+    { event: "A", start: 300, remove: 2, insert: [] },
+    { event: "B", start: 1, remove: 0, insert: [fresh(500)] },
+  ]);
+  expect(failed).toMatchObject({ type: "error", datasetVersion: 3 });
+  worker.edit(302, 0, fresh(302, 2));
+  worker.check();
+});
