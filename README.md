@@ -36,6 +36,12 @@ fell from **1.7187 ms to 0.2898 ms** median in Node. This wider measurement
 includes the same worker code on both sides and excludes browser rendering.
 [Reproduce all nine scenarios](docs/architecture/worker-delivery.md#session-preparation-and-record-updates).
 
+After the first edit, the analytics worker reuses its own solve array for
+small single-event updates. Across 501 ordered appends starting at 100,000
+synthetic solves, median time from patch construction to cloned record
+response fell from **0.2140 ms to 0.1503 ms** in Node. The sender still
+scans the affected history. [Review first-write costs and latency percentiles](docs/architecture/worker-delivery.md#private-worker-arrays).
+
 ## Features
 
 - **WCA-style timer** - start and stop with the spacebar or a tap, with a visual countdown.
@@ -127,6 +133,7 @@ The app is served at http://localhost:5173 (or the port shown in your terminal).
 | `npm run benchmark:crossover` | Compare arrays and AVL trees across 14 window sizes and four input patterns |
 | `npm run benchmark:kernel` | Compare current and prior Wasm results and replay percentiles |
 | `npm run profile:cpp` | Measure process counters for the prior array, updated array and AVL tree |
+| `npm run benchmark:worker-buffers` | Measure worker array reuse, first writes and record update latency |
 | `npm run benchmark:projection` | Compare dashboard and worker preparation through the cloned record response |
 | `npm run benchmark:delivery` | Compare snapshot and patch delivery through two worker cores |
 | `npm run verify:record-kernel` | Check masks, marks and timeline against full TypeScript sorting |
