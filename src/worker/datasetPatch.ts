@@ -106,6 +106,15 @@ export function createWorkerPatcher() {
           solvesByEvent: dataset.solvesByEvent,
           competitions: message.competitions ?? dataset.competitions,
         };
+        // Avoid allocating the splice return array for tail-only edits.
+        if (change.start === rows.length) {
+          for (const row of change.insert) rows.push(row);
+          return { dataset: next };
+        }
+        if (change.start + change.remove === rows.length && !change.insert.length) {
+          rows.length = change.start;
+          return { dataset: next };
+        }
         const displaced = rows.splice(change.start, change.remove, ...change.insert);
         return { dataset: next, displaced };
       }
