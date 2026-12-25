@@ -103,3 +103,17 @@ it("keeps competition-only patches independent of solve ownership", () => {
   expect(cleared.solvesByEvent.A).toBe(rows);
   expect(cleared.competitions).toHaveLength(0);
 });
+
+it("matches immutable replacement for every range and small batch in a short history", () => {
+  for (let startAt = 0; startAt <= 6; startAt++) {
+    for (let remove = 0; remove <= 6 - startAt; remove++) {
+      for (let add = 0; add <= 6; add++) {
+        const { apply, dataset } = start();
+        const current = apply(dataset, 2, patch(2, change(2, 0, "a", "c", "d", "b"))).dataset;
+        const update = patch(3, change(startAt, remove, ...Array<string>(add).fill("a")));
+        const expected = applyPatch(structuredClone(current), 3, update);
+        expect(apply(current, 3, update).dataset).toStrictEqual(expected);
+      }
+    }
+  }
+});
