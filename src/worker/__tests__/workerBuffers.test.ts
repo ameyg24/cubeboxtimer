@@ -28,3 +28,13 @@ it("detaches the first write and never mutates aliased initialize arrays", () =>
   expect(rows.map(r => r.id)).toEqual(["a", "b", "c"]);
   expect(input).toEqual([row("a")]);
 });
+
+it("reuses storage across consecutive appends and undo without returning a removed array", () => {
+  const { apply, dataset, rows } = start();
+  const added = apply(dataset, 2, patch(2, change(2, 0, "c", "d")));
+  expect(added.displaced).toBeUndefined();
+  const undone = apply(added.dataset, 3, patch(3, change(1, 3)));
+  expect(undone.displaced).toBeUndefined();
+  expect(undone.dataset.solvesByEvent.A).toBe(rows);
+  expect(rows).toEqual([row("a")]);
+});
