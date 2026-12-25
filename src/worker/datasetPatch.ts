@@ -102,13 +102,16 @@ export function createWorkerPatcher() {
     if (change && change.insert.length <= MAX_PATCH_ROWS && change.remove <= MAX_PATCH_ROWS) {
       const rows = checkedRows(dataset.solvesByEvent, change);
       if (owned.has(rows)) {
+        if (rows.length - change.remove + change.insert.length > 0xffffffff) {
+          throw new RangeError("patch exceeds maximum array length");
+        }
         const next = {
           solvesByEvent: dataset.solvesByEvent,
           competitions: message.competitions ?? dataset.competitions,
         };
         // Avoid allocating the splice return array for tail-only edits.
         if (change.start === rows.length) {
-          for (const row of change.insert) rows.push(row);
+          rows.push(...change.insert);
           return { dataset: next };
         }
         if (change.start + change.remove === rows.length && !change.insert.length) {
