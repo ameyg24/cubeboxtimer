@@ -128,3 +128,30 @@ it("never borrows mutable storage from another worker or an earlier snapshot", (
   expect(last.dataset.solvesByEvent.A).toBe(next.dataset.solvesByEvent.A);
   expect(rows.map(r => r.id)).toEqual(["a", "b"]);
 });
+
+it("matches immutable application through 1,000 alternating event edits", () => {
+  const { apply, dataset } = start();
+  let actual = dataset;
+  let reference = structuredClone(dataset);
+  let seed = 42;
+  function index(n: number) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return (seed >>> 8) % n;
+  }
+  function range(event: string): SolveChange {
+    const size = reference.solvesByEvent[event].length;
+    const startAt = index(size + 1);
+    const remove = index(Math.min(size - startAt, 6) + 1);
+    const insert = Array.from({ length: index(6) }, () => ({
+      id: String(index(5)), cubeDimension: event, millis: index(10000), reviewed: index(2) === 1,
+    }));
+    return { event, start: startAt, remove, insert };
+  }
+  for (let v = 2; v < 1002; v++) {
+    const edits = v % 13 === 0 ? [range("A"), range("B")] : [range(v % 2 ? "A" : "B")];
+    const update = patch(v, ...edits);
+    actual = apply(actual, v, update).dataset;
+    reference = applyPatch(reference, v, structuredClone(update));
+    expect(actual).toStrictEqual(reference);
+  }
+});
