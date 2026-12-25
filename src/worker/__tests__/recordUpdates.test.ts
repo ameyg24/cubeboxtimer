@@ -307,3 +307,14 @@ it("rejects sparse inserts before changing the owned dataset or queue", () => {
     .toMatchObject({ type: "error", datasetVersion: 2 });
   worker.check();
 });
+
+it("invalidates a committed middle PB on an in-place penalty replacement", () => {
+  const input = rows();
+  input[40] = fresh(40, 1);
+  const worker = scenario(input);
+  worker.edit(300, 0, fresh(300, 2));
+  worker.check();
+  worker.edit(40, 1, { ...input[40], penalty: "DNF" });
+  expect(worker.request()).toMatchObject({ currentRecords: { single: { solveId: "new-300" } } });
+  worker.check();
+});
