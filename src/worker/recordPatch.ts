@@ -41,8 +41,12 @@ export interface RecordPlan {
 export function advancePlan(
   plan: RecordPlan, change: SolveChange, next: TimedSolve[], previous: TimedSolve[]
 ): boolean {
-  const { rows, pending } = plan;
-  const tail = plan.ordered && change.start + change.remove === rows.length;
+  const { pending } = plan;
+  // The worker may already have resized its private array. This invariant
+  // describes the prior version even when several patches precede a query.
+  const length = plan.prefix + pending.length;
+  if (length - change.remove + change.insert.length !== next.length) return false;
+  const tail = plan.ordered && change.start + change.remove === length;
   const prefix = tail ? Math.min(plan.prefix, change.start) : plan.prefix;
   const keep = tail ? change.start - prefix : pending.length;
   if (keep + change.insert.length > MAX_PATCH_ROWS) return false;
@@ -51,7 +55,7 @@ export function advancePlan(
   const latest = last ? last.localCreatedAt ?? 0 : -Infinity;
   const added = tail
     ? orderedBatch(change, latest, true)
-    : chronologicalAppend(change, rows.length, latest);
+    : chronologicalAppend(change, length, latest);
   if (!added) return false;
 
   pending.length = keep;
