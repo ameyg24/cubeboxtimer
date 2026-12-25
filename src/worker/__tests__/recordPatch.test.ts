@@ -58,3 +58,15 @@ it("rejects a length mismatch before changing either pending or committed positi
   expect(advancePlan(plan, insert(3, 4), rows, rows.slice(0, 2))).toBe(false);
   expect(plan).toStrictEqual(snapshot);
 });
+
+it("truncates a queued suffix through the committed boundary after shrinking in place", () => {
+  const rows = insert(0, 1, 2, 3, 4, 5).insert;
+  const previous = rows.slice(0, 3);
+  const plan: RecordPlan = { rows, prefix: 3, ordered: true, pending: rows.slice(3) };
+  const change = { ...insert(2, 2), remove: 3 };
+  rows.splice(change.start, change.remove, ...change.insert);
+  expect(advancePlan(plan, change, rows, previous)).toBe(true);
+  expect(plan.prefix).toBe(2);
+  expect(plan.pending).toEqual(change.insert);
+  expect(plan.ordered).toBe(true);
+});
