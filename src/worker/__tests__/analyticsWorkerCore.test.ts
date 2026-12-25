@@ -289,3 +289,32 @@ it("replays dashboard extrema across appends, penalty edits and deletion below t
   patch(261, 2, rows.slice(261, 263).map(s => ({ ...s, penalty: "DNF" })));
   patch(255, 13, []);
 });
+
+it("keeps all worker nodes in sync without mutating earlier responses or the initializer", () => {
+  const core = createWorkerCore();
+  const { solves, competitionResults } = buildSampleData();
+  const original = structuredClone(solves);
+  const rows = solves.slice();
+  core.handle(initMessage({ [SAMPLE_EVENT]: solves }, competitionResults));
+  let version = 1;
+  function edit(start: number, remove: number, insert: typeof rows) {
+    const ack = core.handle({
+      protocolVersion: PROTOCOL_VERSION, type: "patch", baseVersion: version,
+      datasetVersion: version + 1, changes: [{ event: SAMPLE_EVENT, start, remove, insert }],
+    });
+    expect(ack.type).toBe("result");
+    rows.splice(start, remove, ...insert);
+    version++;
+    const result = core.handle(computeMessage({ datasetVersion: version }));
+    if (result.type === "error") throw Error(result.error.message);
+    expect(result.results).toEqual(syncReference(rows, competitionResults, SAMPLE_EVENT, NOW));
+    return result;
+  }
+  const first = edit(rows.length, 0, [{ ...rows[0], id: "new", localCreatedAt: NOW }]);
+  const saved = structuredClone(first);
+  edit(50, 1, [{ ...rows[50], penalty: "DNF" }]);
+  edit(0, 3, []);
+  edit(rows.length - 1, 1, []);
+  expect(solves).toStrictEqual(original);
+  expect(first).toStrictEqual(saved);
+});
