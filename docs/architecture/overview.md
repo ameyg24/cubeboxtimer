@@ -140,9 +140,17 @@ and unavailable Wasm use full replay.
 The cache retains four fields per solve plus one position per personal record.
 It references the worker's existing array and queues only bounded extra row
 references. A validated append of K solves takes O(K + P) amortized work for
-record updates and the detached response with P record events. Identifying
-the changed range and copying array references still cost O(N) for N solves.
-See the [paired patch benchmark](worker-delivery.md#record-updates-after-a-patch).
+record updates and the detached response with P record events. Detecting
+the changed range on the sender still takes O(N) for N solves.
+
+A private event array can already contain the next version when the record
+cache sees a patch. The prior length is the sum of the committed prefix
+length and pending count. The cache checks that applying the range to that
+length gives the observed new length before queueing a chronological update.
+For same-size changes, the old values come from the displaced rows or the
+detached prior array. This prevents a penalty edit from comparing equal to
+itself and lets review flags change without replaying the timeline.
+See [worker storage measurements](worker-delivery.md#private-worker-arrays).
 
 ### Competition performance prediction (`competitionPrediction.ts`)
 
@@ -542,9 +550,19 @@ full snapshot. This allocation cap bounds temporary slices on bulk imports.
 
 The worker checks the exact base version, unique events and valid ranges,
 then publishes all changes together. Unchanged events share existing arrays.
-A single append clones one solve across the boundary. Scanning identities
-and copying references in the affected array still cost O(N). The
-[delivery benchmark](worker-delivery.md) measures these costs together.
+A single append clones one solve across the boundary. Each initialization
+creates a fresh ownership tracker. The first edit of a group creates a private
+array, isolating the sender and any other event that shared its input array.
+Only these new arrays enter a weak set, so tracking does not keep discarded
+versions alive.
+
+When a patch affects one private group and inserts and removes at most
+1,024 rows each, the worker edits that array in place. Appends use push,
+tail deletions shorten the array and other changes splice the range.
+Appends are amortized constant time per row after detachment, though the
+runtime may resize storage. Middle edits can still shift a linear suffix.
+Multi-event and large changes use immutable replacements, so a failed range
+check leaves every event and the accepted dataset version intact.
 
 FIFO delivery lets queries follow updates without waiting for an acknowledgement.
 The client checks the version on every response. After a rejected update or a
