@@ -89,3 +89,17 @@ it("limits in-place insertions and avoids retaining huge deletion ranges", () =>
   expect(large.dataset.solvesByEvent.A).not.toBe(removed.dataset.solvesByEvent.A);
   expect(large.dataset.solvesByEvent.A).toHaveLength(MAX_PATCH_ROWS + 2);
 });
+
+it("keeps competition-only patches independent of solve ownership", () => {
+  const { apply, dataset, rows } = start();
+  const competitions = [{ id: "round", competitionName: "Trial", date: "2026-01-01",
+    event: "A", bestMs: 1, averageMs: 2, source: "manual", wcaCompetitionId: null,
+    wcaRoundId: null, roundLabel: null, wcaId: null }];
+  const updated = apply(dataset, 2, { ...patch(2), competitions }).dataset;
+  expect(updated.competitions).toBe(competitions);
+  const kept = apply(updated, 3, patch(3, change(2, 0, "c"))).dataset;
+  expect(kept.competitions).toBe(competitions);
+  const cleared = apply(kept, 4, { ...patch(4, change(1, 1)), competitions: [] }).dataset;
+  expect(cleared.solvesByEvent.A).toBe(rows);
+  expect(cleared.competitions).toHaveLength(0);
+});
