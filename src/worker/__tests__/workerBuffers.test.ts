@@ -61,3 +61,16 @@ it("rejects stale or out-of-range writes without poisoning the next valid edit",
   expect(result.dataset.solvesByEvent.A).toBe(rows);
   expect(rows).toEqual([row("b")]);
 });
+
+it("stages multiple events atomically even after taking ownership of the first", () => {
+  const { apply, dataset, rows } = start();
+  const invalid = patch(2, change(0, 2), { ...change(2, 1), event: "B" });
+  expect(() => apply(dataset, 2, invalid)).toThrow(/range/);
+  expect(rows.map(r => r.id)).toEqual(["a", "b"]);
+  const valid = patch(2, change(0, 2), { ...change(0, 1), event: "B" });
+  const result = apply(dataset, 2, valid).dataset;
+  expect(result.solvesByEvent).toEqual({ A: [], B: [] });
+  expect(rows).toHaveLength(2);
+  const next = apply(result, 3, patch(3, change(0, 0, "g")));
+  expect(next.dataset.solvesByEvent.A).toBe(result.solvesByEvent.A);
+});
