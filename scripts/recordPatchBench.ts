@@ -146,3 +146,37 @@ function countReplacements() {
   process.stdout.write(`Array replacements over ${rounds} appends: ${oldCount} prior, ${newCount} current.\n`);
 }
 if (buffers) countReplacements();
+
+// Include the first detach and any early backing-store resize. Reuse the
+// same immutable seed array, with new patch ownership on every trial.
+function initialWrites() {
+  const count = 100000;
+  const input = history(count + 3).map((solve, i) => ({
+    ...solve, id: String(i), localCreatedAt: i, cubeDimension: event,
+  }));
+  const seed: WorkerDataset = { solvesByEvent: { [event]: input.slice(0, count) }, competitions: [] };
+  const changes: PatchMessage[] = input.slice(count).map((row, i) => ({
+    type: "patch", protocolVersion: PROTOCOL_VERSION, baseVersion: i + 1, datasetVersion: i + 2,
+    changes: [{ event, start: count + i, remove: 0, insert: [row] }],
+  }));
+  const timings = changes.map(() => [new Array<number>(), new Array<number>()]);
+  for (let trial = 0; trial < rounds + warmup; ++trial) {
+    const apply = createWorkerPatcher();
+    const outputs = [seed, seed];
+    for (const side of trial % 2 ? [1, 0] : [0, 1]) {
+      for (const [i, patch] of changes.entries()) {
+        const start = performance.now();
+        outputs[side] = side ? apply(outputs[side], i + 1, patch).dataset
+          : sender.applyPatch(outputs[side], i + 1, patch);
+        const elapsed = performance.now() - start;
+        if (trial >= warmup) timings[i][side].push(elapsed);
+      }
+    }
+    strictEqual(seed.solvesByEvent[event].length, count);
+    deepStrictEqual(outputs[0], outputs[1]);
+  }
+  for (const [i, samples] of timings.entries()) {
+    process.stdout.write(`| Write ${i + 1} | ${samples.map(percentiles).join(" | ")} |\n`);
+  }
+}
+if (buffers) initialWrites();
