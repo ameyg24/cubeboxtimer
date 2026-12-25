@@ -328,3 +328,15 @@ it("compares every displaced row in a mixed metadata and duration edit", () => {
   expect(worker.request()).toMatchObject({ currentRecords: { single: { valueMs: 1 } } });
   worker.check();
 });
+
+it("retains queued inputs through metadata-only edits without another chronology scan", () => {
+  const input = rows();
+  const worker = scenario(input);
+  worker.edit(300, 0, fresh(300, 2));
+  worker.edit(301, 0, fresh(301, 1));
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(299, 3, ...input.slice(299).map(s => ({ ...s, reviewed: true })));
+  const actual = worker.request();
+  expect(checked).not.toHaveBeenCalled();
+  expect(actual).toEqual(full(input));
+});
