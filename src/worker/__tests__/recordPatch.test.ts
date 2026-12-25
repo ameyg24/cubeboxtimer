@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { chronologicalAppend } from "../recordPatch";
+import { advancePlan, chronologicalAppend, type RecordPlan } from "../recordPatch";
 
 function insert(start: number, ...times: number[]) {
   return {
@@ -36,4 +36,17 @@ it("does not treat a replacement or deletion as an append", () => {
   for (const change of [insert(9, 12), insert(9)]) {
     expect(chronologicalAppend({ ...change, remove: 1 }, 10, 10)).toBeNull();
   }
+});
+
+it("uses the old logical length after the owned buffer has already grown", () => {
+  const previous = insert(0, 1, 2, 3).insert;
+  const rows = previous.slice();
+  const plan: RecordPlan = { rows, prefix: 3, ordered: true, pending: [] };
+  for (const time of [3, 4, 4]) {
+    const change = insert(rows.length, time);
+    rows.push(...change.insert);
+    expect(advancePlan(plan, change, rows, previous)).toBe(true);
+  }
+  expect(plan.ordered).toBe(true);
+  expect(plan.pending.map(row => row.localCreatedAt)).toEqual([3, 4, 4]);
 });
