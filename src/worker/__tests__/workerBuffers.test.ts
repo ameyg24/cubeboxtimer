@@ -1,0 +1,30 @@
+import { expect, it } from "vitest";
+import { applyPatch, createWorkerPatcher, MAX_PATCH_ROWS } from "../datasetPatch";
+import { PROTOCOL_VERSION, type PatchMessage, type SolveChange, type WorkerDataset } from "../protocol";
+
+const row = (id: string) => ({ id, cubeDimension: "A", millis: 12000 });
+const change = (start: number, remove: number, ...insert: string[]): SolveChange =>
+  ({ event: "A", start, remove, insert: insert.map(row) });
+function patch(baseVersion: number, ...changes: SolveChange[]): PatchMessage {
+  return { type: "patch", protocolVersion: PROTOCOL_VERSION,
+    baseVersion, datasetVersion: baseVersion + 1, changes };
+}
+
+function start() {
+  const apply = createWorkerPatcher();
+  const input = [row("a")];
+  Object.freeze(input);
+  const snapshot: WorkerDataset = { solvesByEvent: { A: input, B: input }, competitions: [] };
+  const { dataset } = apply(snapshot, 1, patch(1, change(1, 0, "b")));
+  return { apply, input, dataset, rows: dataset.solvesByEvent.A };
+}
+
+it("detaches the first write and never mutates aliased initialize arrays", () => {
+  const { apply, input, dataset, rows } = start();
+  expect(rows).not.toBe(input);
+  expect(dataset.solvesByEvent.B).toBe(input);
+  const next = apply(dataset, 2, patch(2, change(2, 0, "c")));
+  expect(next.dataset.solvesByEvent.A).toBe(rows);
+  expect(rows.map(r => r.id)).toEqual(["a", "b", "c"]);
+  expect(input).toEqual([row("a")]);
+});
