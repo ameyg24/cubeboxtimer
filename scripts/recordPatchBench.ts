@@ -41,6 +41,11 @@ function receiver(make: typeof createWorkerCore, message: typeof datasetMessage)
     const result = structuredClone(response);
     const end = performance.now();
     if (before && update.type !== "patch") throw new Error("expected patch");
+    if (buffers && update.type === "patch") {
+      const [change] = update.changes;
+      if (update.changes.length !== 1 || change.event !== event ||
+          Math.max(change.remove, change.insert.length) !== 1) throw Error("expected one changed row");
+    }
     if (ack.type !== "result" || ack.datasetVersion !== version ||
         result.type !== "result" || result.datasetVersion !== version) throw new Error("worker failed");
     if (version > warmup + 1) {
@@ -48,7 +53,7 @@ function receiver(make: typeof createWorkerCore, message: typeof datasetMessage)
       total.push(end - start);
       query.push(computed - ready);
     }
-    return result;
+    return { result, update };
   }
   return { run, total, query, apply };
 }
@@ -84,10 +89,12 @@ function compare(count: number, mode: "ordered" | "interleaved" | "review" | "pe
     const next = { solvesByEvent: { [event]: input }, competitions };
     const first = step % 2 ? previous : current;
     const second = step % 2 ? current : previous;
-    const result = first.run(before, next, step + 1);
-    deepStrictEqual(result, second.run(before, next, step + 1));
+    const leading = first.run(before, next, step + 1);
+    const paired = second.run(before, next, step + 1);
+    deepStrictEqual(leading.update, paired.update);
+    deepStrictEqual(leading.result, paired.result);
     if (!step || step === warmup + rounds) {
-      deepStrictEqual(result.results.recordHistory, computeRecordHistory(toChronological(input)));
+      deepStrictEqual(leading.result.results.recordHistory, computeRecordHistory(toChronological(input)));
     }
     before = next;
   }
