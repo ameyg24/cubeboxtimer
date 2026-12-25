@@ -46,6 +46,7 @@
     "benchmark:record-kernel": "sh scripts/recordKernelBench.sh",
     "verify:record-kernel": "vite-node scripts/verifyRecordKernel.ts",
     "benchmark:record-patches": "sh scripts/recordPatchBench.sh",
+    "benchmark:worker-buffers": "sh scripts/recordPatchBench.sh --buffers",
     "benchmark:delivery": "vite-node scripts/deliveryBench.ts",
     "benchmark:projection": "vite-node scripts/projectionBench.ts",
     "profile:cpp": "sh cpp/profile.sh",
