@@ -16,16 +16,21 @@ const sender: typeof import("../src/worker/datasetPatch") =
 const event = "3x3x3";
 const warmup = 5;
 const rounds = 501;
+const buffers = process.env.RECORD_MODE === "--buffers";
 
 function receiver(make: typeof createWorkerCore, message: typeof datasetMessage) {
   const core = make();
   const total: number[] = [];
   const query: number[] = [];
+  const apply: number[] = [];
 
   function run(before: WorkerDataset | null, next: WorkerDataset, version: number) {
     const start = performance.now();
     const update = message(before, next, version);
-    const ack = core.handle(structuredClone(update));
+    const incoming = structuredClone(update);
+    const applying = performance.now();
+    const ack = core.handle(incoming);
+    const applied = performance.now();
     const request = structuredClone({
       protocolVersion: PROTOCOL_VERSION, type: "compute", requestId: version,
       datasetVersion: version, event, nodes: ["recordHistory"], now: 0,
@@ -39,12 +44,13 @@ function receiver(make: typeof createWorkerCore, message: typeof datasetMessage)
     if (ack.type !== "result" || ack.datasetVersion !== version ||
         result.type !== "result" || result.datasetVersion !== version) throw new Error("worker failed");
     if (version > warmup + 1) {
+      apply.push(applied - applying);
       total.push(end - start);
       query.push(computed - ready);
     }
     return result;
   }
-  return { run, total, query };
+  return { run, total, query, apply };
 }
 
 function percentiles(values: number[]) {
@@ -84,6 +90,11 @@ function compare(count: number, mode: "ordered" | "interleaved" | "review" | "pe
       deepStrictEqual(result.results.recordHistory, computeRecordHistory(toChronological(input)));
     }
     before = next;
+  }
+  if (buffers) {
+    const columns = [previous.apply, current.apply, previous.total, current.total].map(percentiles);
+    process.stdout.write(`| ${count} ${mode} | ${columns.join(" | ")} |\n`);
+    return;
   }
   for (const [name, sample] of [["old", previous], ["new", current]] as const) {
     process.stdout.write(`${count} ${mode} ${name} ms p50/p95/p99 total ${percentiles(sample.total)} query ${percentiles(sample.query)}\n`);
