@@ -34,8 +34,8 @@ export function createRecordCache() {
   let previous: TimedSolve[] = [];
   let event: string | undefined;
 
-  // Only the worker owns immutable, structured-cloned snapshots. Bind
-  // pending appends to the exact array produced by the last accepted update.
+  // Owned arrays may change only through accepted worker patches. The
+  // update hook must run before any subsequent query, even on array reuse.
   let tracked: RecordPlan | null = null;
 
   function clear() {
@@ -89,7 +89,7 @@ export function createRecordCache() {
 
   // Called only after an entire dataset update succeeds. A snapshot or
   // unproven change requires an exact comparison at the next query.
-  function update(groups: SolvesByEvent, changes?: SolveChange[]) {
+  function update(groups: SolvesByEvent, changes?: SolveChange[], displaced?: SolvesByEvent[string]) {
     if (event === undefined) return;
     if (!groups[event]?.length) return clear();
     if (!changes || groups[event].length < 256) {
@@ -99,15 +99,20 @@ export function createRecordCache() {
     if (!tracked) return;
     const change = changes.find(c => c.event === event);
     if (!change) return;
-    const { rows } = tracked;
-    // Review flags and notes can change on either committed or queued
-    // solves. Compare raw positions before interpreting chronological order.
-    if (change.remove === change.insert.length &&
-        change.insert.every((row, i) => sameRecordInput(rows[change.start + i], row as TimedSolve))) {
-      tracked.rows = groups[event] as TimedSolve[];
-      return;
+    const next = groups[event] as TimedSolve[];
+    // In-place replacement has already overwritten the old positions.
+    // Compare the displaced rows, never the new input against itself.
+    if (change.remove === change.insert.length) {
+      const reused = tracked.rows === next;
+      const before = reused ? displaced : tracked.rows;
+      const offset = reused ? 0 : change.start;
+      if (before && change.insert.every((row, i) =>
+        sameRecordInput(before[offset + i] as TimedSolve, row as TimedSolve))) {
+        tracked.rows = next;
+        return;
+      }
     }
-    if (!advancePlan(tracked, change, groups[event] as TimedSolve[], previous)) tracked = null;
+    if (!advancePlan(tracked, change, next, previous)) tracked = null;
   }
 
   return {
