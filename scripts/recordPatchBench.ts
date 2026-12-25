@@ -1,9 +1,9 @@
-import { deepStrictEqual } from "node:assert";
+import { deepStrictEqual, strictEqual } from "node:assert";
 import { performance } from "node:perf_hooks";
 import { computeRecordHistory, toChronological } from "../src/analytics/records";
 import { createWorkerCore } from "../src/worker/analyticsWorkerCore";
-import { datasetMessage } from "../src/worker/datasetPatch";
-import { PROTOCOL_VERSION, type WorkerDataset } from "../src/worker/protocol";
+import { createWorkerPatcher, datasetMessage } from "../src/worker/datasetPatch";
+import { PROTOCOL_VERSION, type PatchMessage, type WorkerDataset } from "../src/worker/protocol";
 import { history } from "./rollingData";
 
 const root = process.env.RECORD_BASELINE;
@@ -113,3 +113,36 @@ compare(100000, "interleaved");
 compare(100000, "review");
 compare(100000, "penalty");
 compare(100000, "undo");
+
+
+// Count array identities separately from timing. Engine backing-store
+// growth, heap bytes and garbage collection are outside this observation.
+function countReplacements() {
+  const input = history(100000 + rounds).map((solve, i) => ({
+    ...solve, id: String(i), localCreatedAt: i, cubeDimension: event,
+  }));
+  const apply = createWorkerPatcher();
+  const initial = input.slice(0, 100000);
+  let prior: WorkerDataset = { solvesByEvent: { [event]: initial }, competitions: [] };
+  let next = prior;
+  let oldCount = 0, newCount = 0;
+  for (let i = 0; i < rounds; ++i) {
+    const start = 100000 + i;
+    const patch: PatchMessage = {
+      type: "patch", protocolVersion: PROTOCOL_VERSION, baseVersion: i + 1, datasetVersion: i + 2,
+      changes: [{ event, start, remove: 0, insert: [input[start]] }],
+    };
+    const a = sender.applyPatch(prior, i + 1, patch);
+    const b = apply(next, i + 1, patch).dataset;
+    if (a.solvesByEvent[event] !== prior.solvesByEvent[event]) ++oldCount;
+    if (b.solvesByEvent[event] !== next.solvesByEvent[event]) ++newCount;
+    prior = a;
+    next = b;
+  }
+  deepStrictEqual(prior, next);
+  strictEqual(initial.length, 100000);
+  strictEqual(oldCount, rounds);
+  strictEqual(newCount, 1);
+  process.stdout.write(`Array replacements over ${rounds} appends: ${oldCount} prior, ${newCount} current.\n`);
+}
+if (buffers) countReplacements();
