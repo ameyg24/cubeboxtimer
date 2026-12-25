@@ -117,3 +117,14 @@ it("matches immutable replacement for every range and small batch in a short his
     }
   }
 });
+
+it("never borrows mutable storage from another worker or an earlier snapshot", () => {
+  const { dataset, rows } = start();
+  const restarted = createWorkerPatcher();
+  const next = restarted(dataset, 2, patch(2, change(0, 1, "replacement")));
+  expect(next.dataset.solvesByEvent.A).not.toBe(rows);
+  expect(rows.map(r => r.id)).toEqual(["a", "b"]);
+  const last = restarted(next.dataset, 3, patch(3, change(1, 1, "edited")));
+  expect(last.dataset.solvesByEvent.A).toBe(next.dataset.solvesByEvent.A);
+  expect(rows.map(r => r.id)).toEqual(["a", "b"]);
+});
