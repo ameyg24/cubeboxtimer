@@ -188,3 +188,28 @@ suffix. The 1,000-solve case showed little change. These in-process
 measurements exclude React state changes, session preparation, scheduling
 across threads, rendering and storage. Tail values vary with machine load
 and garbage collection.
+
+### First-write costs
+
+A separate pass counts changes of event array identity starting with
+100,000 solves. Over 501 ordered appends the prior worker replaced the
+array 501 times. The new worker replaced it once. An array can grow its
+backing storage without changing identity, so this count cannot measure
+heap bytes or all allocations.
+
+To expose startup costs, the same command times the patch functions
+directly on a fresh 100,000-row snapshot for each pair. It uses five
+warm-ups and 501 measured pairs and checks both resulting datasets for
+equality. Each row reports p50 / p95 / p99 in milliseconds. These timings
+exclude message handling, cloning and record computation.
+
+| Append after initialization | Prior | Private array |
+|---|---:|---:|
+| Write 1 | 0.0622/0.0745/0.0869 | 0.0626/0.0750/0.8472 |
+| Write 2 | 0.0625/0.0746/0.9535 | 0.0911/0.1054/0.9133 |
+| Write 3 | 0.0615/0.0736/0.9107 | 0.0002/0.0003/0.0006 |
+
+The first edit still copies the group and the second was slower on this
+host, consistent with a backing-store resize. The third reused the array
+and approached timer overhead. Workloads that repeatedly reinitialize
+the dataset may see little benefit.
