@@ -55,16 +55,22 @@ export function datasetMessage(
   return message;
 }
 
+function checkedRows(groups: SolvesByEvent, { event, start, remove }: SolveChange) {
+  const rows = groups[event];
+  if (!Object.prototype.hasOwnProperty.call(groups, event) ||
+      !Array.isArray(rows) || start > rows.length || remove > rows.length - start) {
+    throw new Error("patch outside existing event range");
+  }
+  return rows;
+}
+
 /** Apply atomically. Never mutate the input snapshot or spread a large insert into call arguments. */
 export function applyPatch(dataset: WorkerDataset, version: number, message: PatchMessage): WorkerDataset {
   if (version !== message.baseVersion) throw new Error("patch base version mismatch");
   const solvesByEvent = { ...dataset.solvesByEvent };
-  for (const { event, start, remove, insert } of message.changes) {
-    const rows = solvesByEvent[event];
-    if (!Object.prototype.hasOwnProperty.call(solvesByEvent, event) ||
-        !Array.isArray(rows) || start > rows.length || remove > rows.length - start) {
-      throw new Error("patch outside existing event range");
-    }
+  for (const change of message.changes) {
+    const { event, start, remove, insert } = change;
+    const rows = checkedRows(solvesByEvent, change);
     const end = start + remove;
     if (start === rows.length) {
       solvesByEvent[event] = rows.concat(insert);
