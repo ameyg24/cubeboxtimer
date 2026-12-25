@@ -318,3 +318,13 @@ it("invalidates a committed middle PB on an in-place penalty replacement", () =>
   expect(worker.request()).toMatchObject({ currentRecords: { single: { solveId: "new-300" } } });
   worker.check();
 });
+
+it("compares every displaced row in a mixed metadata and duration edit", () => {
+  const input = rows();
+  const worker = scenario(input);
+  worker.edit(300, 0, fresh(300, 10));
+  worker.check();
+  worker.edit(297, 3, { ...input[297], reviewed: true }, input[298], { ...input[299], millis: 1, penalty: null });
+  expect(worker.request()).toMatchObject({ currentRecords: { single: { valueMs: 1 } } });
+  worker.check();
+});
