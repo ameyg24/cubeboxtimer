@@ -50,3 +50,11 @@ it("uses the old logical length after the owned buffer has already grown", () =>
   expect(plan.ordered).toBe(true);
   expect(plan.pending.map(row => row.localCreatedAt)).toEqual([3, 4, 4]);
 });
+
+it("rejects a length mismatch before changing either pending or committed positions", () => {
+  const rows = insert(0, 1, 2, 3).insert;
+  const plan: RecordPlan = { rows, prefix: 2, ordered: true, pending: rows.slice(2) };
+  const snapshot = structuredClone(plan);
+  expect(advancePlan(plan, insert(3, 4), rows, rows.slice(0, 2))).toBe(false);
+  expect(plan).toStrictEqual(snapshot);
+});
