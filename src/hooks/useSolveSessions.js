@@ -20,6 +20,7 @@ import {
   normalizeSolvesShape,
   normalizeSessionsShape,
 } from "../storage/normalize";
+import { appendSolve } from "../storage/solveEdits";
 import { createSessionProjection } from "../worker/sessionProjection";
 import { createIndexedDbRepository } from "../storage/indexedDb";
 import { migrateIfNeeded, MIGRATION_KEY } from "../storage/migration";
@@ -705,7 +706,7 @@ export function useSolveSessions({ user, cubeDimension }) {
               ...s,
               solves: {
                 ...s.solves,
-                [dimension]: [...(s.solves[dimension] || []), solveObj],
+                [dimension]: appendSolve(s.solves[dimension] || [], solveObj),
               },
             }
           : s
