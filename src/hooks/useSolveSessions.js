@@ -20,7 +20,7 @@ import {
   normalizeSolvesShape,
   normalizeSessionsShape,
 } from "../storage/normalize";
-import { appendSolve, patchSolve } from "../storage/solveEdits";
+import { appendSolve, patchSolve, removeSolve } from "../storage/solveEdits";
 import { createSessionProjection } from "../worker/sessionProjection";
 import { createIndexedDbRepository } from "../storage/indexedDb";
 import { migrateIfNeeded, MIGRATION_KEY } from "../storage/migration";
@@ -738,7 +738,7 @@ export function useSolveSessions({ user, cubeDimension }) {
               ...s,
               solves: {
                 ...s.solves,
-                [cubeDimension]: s.solves[cubeDimension].filter((_, i) => i !== idx),
+                [cubeDimension]: removeSolve(s.solves[cubeDimension], idx),
               },
             }
           : s
