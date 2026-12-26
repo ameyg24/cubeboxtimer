@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import type { PersistedSolve } from "../types";
-import { appendSolve, directEditIndex, isDenseSession } from "../solveEdits";
+import { appendSolve, directEditIndex, isDenseSession, patchSolve, removeSolve } from "../solveEdits";
 
 const row = (id: string): PersistedSolve => ({ id, cubeDimension: "3x3x3", millis: 12000 });
 
@@ -18,4 +18,21 @@ it("recognizes only the exact parent even across branches with identical rows", 
   expect(base).toHaveLength(1);
   expect(a[1]).toBe(base[0]);
   expect(Object.getOwnPropertyNames(a)).toEqual(["0", "1", "length"]);
+});
+
+it("keeps holes and explicit undefined compatible with spread, map and filter", () => {
+  const rows = new Array<PersistedSolve>(4);
+  rows[1] = row("a");
+  rows[2] = undefined as unknown as PersistedSolve;
+  const b = row("b");
+  const appended = appendSolve(rows, b);
+  const patched = patchSolve(rows, 0, b);
+  const removed = removeSolve(rows, 1);
+  expect(isDenseSession(rows)).toBe(false);
+  expect(appended).toStrictEqual([...rows, b]);
+  expect(patched).toStrictEqual(rows);
+  expect(removed).toStrictEqual(rows.filter((_, i) => i !== 1));
+  for (const next of [appended, patched, removed]) {
+    expect(directEditIndex(rows, next)).toBeUndefined();
+  }
 });
