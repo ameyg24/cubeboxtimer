@@ -39,8 +39,13 @@ includes the same worker code on both sides and excludes browser rendering.
 After the first edit, the analytics worker reuses its own solve array for
 small single-event updates. Across 501 ordered appends starting at 100,000
 synthetic solves, median time from patch construction to cloned record
-response fell from **0.2140 ms to 0.1503 ms** in Node. The sender still
-scans the affected history. [Review first-write costs and latency percentiles](docs/architecture/worker-delivery.md#private-worker-arrays).
+response fell from **0.2140 ms to 0.1503 ms** in Node. This benchmark
+uses untracked inputs. [Review first-write costs and latency percentiles](docs/architecture/worker-delivery.md#private-worker-arrays).
+
+For a single populated session, the sender now reuses the edit position
+when the previous array matches. Including the immutable array copy,
+median append time through the record reply fell from **345.58 µs to 133.87 µs**
+at 100,000 synthetic solves in Node. [See latency, fallbacks and CPU counters](docs/architecture/worker-delivery.md#from-session-edits-to-record-replies).
 
 ## Features
 
@@ -134,6 +139,8 @@ The app is served at http://localhost:5173 (or the port shown in your terminal).
 | `npm run benchmark:kernel` | Compare current and prior Wasm results and replay percentiles |
 | `npm run profile:cpp` | Measure process counters for the prior array, updated array and AVL tree |
 | `npm run benchmark:worker-buffers` | Measure worker array reuse, first writes and record update latency |
+| `npm run benchmark:solve-edits` | Time immutable appends, penalties and undo through the record response |
+| `npm run profile:solve-edits` | Compare macOS sender instructions, cycles and peak memory |
 | `npm run benchmark:projection` | Compare dashboard and worker preparation through the cloned record response |
 | `npm run benchmark:delivery` | Compare snapshot and patch delivery through two worker cores |
 | `npm run verify:record-kernel` | Check masks, marks and timeline against full TypeScript sorting |
