@@ -108,9 +108,42 @@ function compare(count: number, mode: Mode) {
   process.stdout.write(`| ${count} ${mode} | ${values.join(" | ")} |\n`);
 }
 
-if (!createRecordStream()) throw Error("Solve edit benchmark requires the Wasm record kernels");
-for (const count of [1000, 25000, 100000]) compare(count, "append");
-compare(100000, "penalty");
-compare(100000, "undo");
-compare(100000, "split");
-compare(100000, "batch");
+// Run one sender per process for whole-process hardware counters. Check
+// the position and identity of every appended row without timing the core.
+function profile(old: boolean) {
+  const count = 100000, steps = 2000;
+  const data = history(count + steps).map((s, i) => ({
+    ...s, id: String(i), cubeDimension: event, localCreatedAt: i,
+  }));
+  const project = old ? projection.createSessionProjection() : createSessionProjection();
+  const message = old ? prior.datasetMessage : datasetMessage;
+  const competitions: WorkerDataset["competitions"] = [];
+  let rows: Rows = data.slice(0, count);
+  const snapshot = () => ({
+    solvesByEvent: project([{ id: "active", solves: { [event]: rows } }]), competitions,
+  });
+  let before = snapshot();
+  for (let i = 0; i < steps; i++) {
+    const solve = data[count + i];
+    rows = edit(old, "append", rows, solve, i + 1);
+    const after = snapshot();
+    const update = message(before, after, i + 2);
+    if (update.type !== "patch") throw Error("missing patch");
+    deepStrictEqual(update.changes, [{ event, start: count + i, remove: 0, insert: [solve] }]);
+    strictEqual(update.changes[0].insert[0], solve);
+    before = after;
+  }
+  deepStrictEqual(rows, data);
+  process.stdout.write(steps + " appends verified\n");
+}
+
+if (process.env.EDIT_PROFILE) {
+  profile(process.env.EDIT_PROFILE === "prior");
+} else {
+  if (!createRecordStream()) throw Error("Solve edit benchmark requires the Wasm record kernels");
+  for (const count of [1000, 25000, 100000]) compare(count, "append");
+  compare(100000, "penalty");
+  compare(100000, "undo");
+  compare(100000, "split");
+  compare(100000, "batch");
+}
