@@ -1,3 +1,4 @@
+import { appendSolve, patchSolve, removeSolve } from "../../storage/solveEdits";
 import { expect, it, vi } from "vitest";
 import * as wasm from "../../analytics/rollingWasm";
 import { history } from "../../../scripts/rollingData";
@@ -155,4 +156,20 @@ it("removes rows in two events together when a shared session disappears", () =>
     { event: other, start: 270, remove: 1, insert: [] },
   ]));
   check([older]);
+});
+
+it("replays direct edits, skipped renders and branches from an earlier snapshot", () => {
+  const check = replay();
+  const initial = rows(320);
+  const send = (input: PersistedSolve[]) => check([session("s", input)]);
+  send(initial);
+  const next = appendSolve(initial, rows(1, 500)[0]);
+  send(next);
+  const corrected = patchSolve(next, 319, { penalty: "DNF" });
+  send(corrected);
+  send(removeSolve(corrected, 320));
+  const batched = appendSolve(patchSolve(initial, 0, { millis: 1 }), rows(1, 510)[0]);
+  expect(send(batched)).toMatchObject({ type: "patch", changes: [{ start: 0, remove: 320 }] });
+  send(removeSolve(next, 100));
+  send(appendSolve(batched, rows(1, 520)[0]));
 });
