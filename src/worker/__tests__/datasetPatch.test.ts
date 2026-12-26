@@ -106,3 +106,17 @@ it("matches a full positional scan for every single edit of short duplicate hist
     }
   }
 });
+
+it("accounts for direct inserts against a shared patch budget, including zero", () => {
+  const rows = [a, b];
+  expect(changedRange(event, rows, appendSolve(rows, c), 0)).toBeUndefined();
+  expect(changedRange(event, rows, patchSolve(rows, 1, { millis: 10 }), 0)).toBeUndefined();
+  expect(changedRange(event, rows, removeSolve(rows, 0), 0)).toStrictEqual({
+    event, start: 0, remove: 1, insert: [],
+  });
+  const before = snapshot(rows);
+  const after = snapshot(appendSolve(rows, c));
+  before.solvesByEvent.first = [];
+  after.solvesByEvent.first = Array(1024).fill(a);
+  expect(datasetMessage(before, after, 2).type).toBe("initialize");
+});
