@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useSolveSessions } from "../useSolveSessions.js";
+import { directEditIndex } from "../../storage/solveEdits";
 import { createIndexedDbRepository } from "../../storage/indexedDb";
 
 // These tests exercise the hook with no signed-in user, which is the
@@ -268,4 +269,26 @@ it("preserves prior dashboard views through penalty edits and last-solve deletio
   expect(result.current.solvesByEvent["3x3x3"]).toEqual([]);
   expect(edited[0].penalty).toBe("+2");
   expect(original[0].penalty).toBeNull();
+});
+
+it("forwards consecutive edits to analytics but never tags a batched render as one append", async () => {
+  const { result } = renderHook(() => useSolveSessions({ user: null, cubeDimension: "3x3x3" }));
+  await awaitHydration(result);
+  act(() => result.current.addSolve(solve({ id: "start" })));
+  const first = result.current.allSolves;
+  act(() => result.current.addSolve(solve({ id: "second" })));
+  const pair = result.current.allSolves;
+  expect(directEditIndex(first, pair)).toBe(1);
+  await act(async () => result.current.updateSolve(0, { penalty: "DNF" }));
+  const edited = result.current.allSolves;
+  expect(directEditIndex(pair, edited)).toBe(0);
+  await act(async () => result.current.deleteSolve(1));
+  const remaining = result.current.allSolves;
+  expect(directEditIndex(edited, remaining)).toBe(1);
+  act(() => {
+    result.current.addSolve(solve({ id: "third" }));
+    result.current.addSolve(solve({ id: "fourth" }));
+  });
+  expect(result.current.allSolves).toHaveLength(3);
+  expect(directEditIndex(remaining, result.current.allSolves)).toBeUndefined();
 });
