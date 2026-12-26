@@ -49,3 +49,11 @@ export function patchSolve(rows: Rows, index: number, patch: Partial<PersistedSo
   next[index] = { ...rows[index], ...patch };
   return edited(rows, next, index);
 }
+
+export function removeSolve(rows: Rows, index: number): Rows {
+  if (!editable(rows, index)) return rows.filter((_, i) => i !== index);
+  if (index === rows.length - 1) return edited(rows, rows.slice(0, index), index);
+  const next = rows.slice();
+  next.splice(index, 1);
+  return edited(rows, next, index);
+}
