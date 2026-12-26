@@ -252,3 +252,11 @@ in microseconds. Counts are starting solves.
 | 100000 undo | 867.08/1438.50/2847.58 | 65.58/124.21/1500.46 | 937.29/1537.54/2920.08 | 134.29/202.29/1569.12 |
 | 100000 split | 291.96/404.29/2753.79 | 237.29/325.54/1949.33 | 386.92/556.92/2869.67 | 333.83/418.33/2048.79 |
 | 100000 batch | 442.37/1415.92/2572.25 | 236.83/803.29/1890.42 | 506.12/1484.25/2645.13 | 300.46/875.33/1968.46 |
+
+At 100,000 starting solves, median total append time fell 61.3%, from
+345.58 to 133.87 µs. A separate run measured 340.79 to 130.96 µs.
+The new path avoids repeated scans but still copies the session array.
+Merging sessions also copies the other rows. At 1,000 solves the median
+difference was small and total p99 increased in the table above. Split
+p99 also increased in the repeat run. The fourth slowest observation sets
+p99, so garbage collection and host load can move it substantially.
