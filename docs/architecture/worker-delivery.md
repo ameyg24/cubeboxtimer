@@ -260,3 +260,20 @@ Merging sessions also copies the other rows. At 1,000 solves the median
 difference was small and total p99 increased in the table above. Split
 p99 also increased in the repeat run. The fourth slowest observation sets
 p99, so garbage collection and host load can move it substantially.
+
+### Whole-process sender profile
+
+On macOS, run `npm run profile:solve-edits`. Four process pairs alternate
+order under `/usr/bin/time -l`. Each starts at 100,000 synthetic solves,
+appends 2,000 more, validates every patch and compares the final array with
+the input history. Each column shows the median across four runs per version
+on the same M4. Peak footprint uses MiB.
+
+| Version | Billion instructions retired | Billion cycles | Peak footprint |
+|---|---:|---:|---:|
+| prior | 14.855 | 4.058 | 294.75 |
+| current | 5.738 | 2.043 | 230.09 |
+
+These counters include Node and Vite startup, data generation, assertions
+and garbage collection. They exclude worker processing. The footprint
+covers the entire process and cannot isolate heap allocations per edit.
