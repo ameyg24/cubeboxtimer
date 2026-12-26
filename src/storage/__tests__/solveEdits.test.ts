@@ -44,3 +44,19 @@ it.each([-1, 0.5, 2, NaN, Infinity])("never marks an invalid position %s", index
     expect(directEditIndex(rows, next)).toBeUndefined();
   }
 });
+
+it("preserves unknown fields, row sharing and immutable parents on edits and undo", () => {
+  const rows = [row("a"), { ...row("b"), note: "keep" }, row("c")];
+  rows.forEach(Object.freeze);
+  Object.freeze(rows);
+  const patched = patchSolve(rows, 1, { penalty: "+2" });
+  expect(patched[1]).toStrictEqual({ ...rows[1], penalty: "+2" });
+  expect(patched[0]).toBe(rows[0]);
+  expect(patched[2]).toBe(rows[2]);
+  expect(directEditIndex(rows, patched)).toBe(1);
+  for (const i of [0, 1, 2]) {
+    const removed = removeSolve(patched, i);
+    expect(removed).toStrictEqual(patched.filter((_, j) => i !== j));
+    expect(directEditIndex(patched, removed)).toBe(i);
+  }
+});
