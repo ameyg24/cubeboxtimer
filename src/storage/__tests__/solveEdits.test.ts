@@ -36,3 +36,11 @@ it("keeps holes and explicit undefined compatible with spread, map and filter", 
     expect(directEditIndex(rows, next)).toBeUndefined();
   }
 });
+
+it.each([-1, 0.5, 2, NaN, Infinity])("never marks an invalid position %s", index => {
+  const rows = [row("a"), row("b")];
+  for (const next of [patchSolve(rows, index, { penalty: "DNF" }), removeSolve(rows, index)]) {
+    expect(next).toStrictEqual(rows);
+    expect(directEditIndex(rows, next)).toBeUndefined();
+  }
+});
