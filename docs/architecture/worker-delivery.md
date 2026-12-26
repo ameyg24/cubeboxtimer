@@ -182,8 +182,8 @@ toggles the first solve's flag, penalty alternates DNF and +2 on the last
 solve, and undo removes the last solve.
 
 For 100,000 starting solves, the median total for ordered appends fell
-29.8%. A separate run measured 0.2123 to 0.1460 ms. Sender range detection
-still scans row identities and middle insertions can move the entire
+29.8%. A separate run measured 0.2123 to 0.1460 ms. This workload supplies untracked arrays,
+so range detection scans row identities and middle insertions can move the entire
 suffix. The 1,000-solve case showed little change. These in-process
 measurements exclude React state changes, session preparation, scheduling
 across threads, rendering and storage. Tail values vary with machine load
@@ -213,3 +213,42 @@ The first edit still copies the group and the second was slower on this
 host, consistent with a backing-store resize. The third reused the array
 and approached timer overhead. Workloads that repeatedly reinitialize
 the dataset may see little benefit.
+
+## From session edits to record replies
+
+Run `npm ci` and `npm run benchmark:solve-edits` with
+[65b37c2](https://github.com/ameyg24/cubeboxtimer/commit/65b37c243f9622d3c7a75fcac64b6401ba871408)
+in local Git history. The [runner](../../scripts/solveEditBench.sh) extracts
+the earlier projection and patch builder into a temporary directory.
+The [benchmark](../../scripts/solveEditBench.ts) reproduces the old hook's
+spread, map and filter operations and compares them with the new session
+helpers. Each side has its own copy of the same worker core and Wasm engine.
+
+Both sides start with the same seed-42 synthetic solves. After initialization
+and ten warm-ups, each workload alternates execution order for 301 pairs.
+The harness compares every patch and record reply, then checks the initial
+and final records against full chronological TypeScript replay outside the
+timer. Sender time includes the immutable array edit, projection and patch
+construction. Total time also includes cloning the update, query and reply,
+applying the patch and computing records. These in-process measurements
+exclude React rendering, storage, browser scheduling and actual thread hops.
+
+Append extends the history. Penalty alternates DNF and +2 on the last solve.
+Undo removes the last solve. Split appends to the first of two equally sized
+sessions. Batch appends the same reference twice before sending. The last
+two workloads exercise the positional scan.
+
+### Local latency
+
+Apple M4, Node 24.13.0. Each cell reports nearest-rank p50 / p95 / p99
+in microseconds. Counts are starting solves.
+
+| Workload | Prior sender | New sender | Prior total | New total |
+|---|---:|---:|---:|---:|
+| 1000 append | 5.00/9.04/22.08 | 2.79/7.83/24.21 | 45.46/59.67/88.46 | 43.42/56.62/152.71 |
+| 25000 append | 76.88/97.21/851.25 | 21.83/33.04/65.29 | 132.54/156.63/909.33 | 76.54/89.38/121.96 |
+| 100000 append | 283.08/468.83/2500.79 | 71.58/137.04/1066.87 | 345.58/533.17/2568.83 | 133.87/202.46/1132.96 |
+| 100000 penalty | 678.96/735.88/1944.38 | 60.87/117.25/241.67 | 741.62/817.54/2018.71 | 124.21/188.13/315.96 |
+| 100000 undo | 867.08/1438.50/2847.58 | 65.58/124.21/1500.46 | 937.29/1537.54/2920.08 | 134.29/202.29/1569.12 |
+| 100000 split | 291.96/404.29/2753.79 | 237.29/325.54/1949.33 | 386.92/556.92/2869.67 | 333.83/418.33/2048.79 |
+| 100000 batch | 442.37/1415.92/2572.25 | 236.83/803.29/1890.42 | 506.12/1484.25/2645.13 | 300.46/875.33/1968.46 |
