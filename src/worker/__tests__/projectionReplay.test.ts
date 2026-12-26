@@ -173,3 +173,18 @@ it("replays direct edits, skipped renders and branches from an earlier snapshot"
   send(removeSolve(next, 100));
   send(appendSolve(batched, rows(1, 520)[0]));
 });
+
+it("translates single-session edits safely across a merged view and back", () => {
+  const check = replay();
+  const first = rows(300), otherSession = session("b", rows(120, 200));
+  check([session("a", first)]);
+  const next = appendSolve(first, rows(1, 180)[0]);
+  check([otherSession, session("a", next)]);
+  const corrected = patchSolve(next, 20, { millis: 1 });
+  expect(check([otherSession, session("a", corrected)])).toMatchObject({
+    type: "patch", changes: [{ start: 140, remove: 1 }],
+  });
+  const shorter = removeSolve(corrected, 20);
+  check([session("a", shorter)]);
+  check([session("a", appendSolve(shorter, rows(1, 260)[0]))]);
+});
