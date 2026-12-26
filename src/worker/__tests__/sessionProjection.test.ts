@@ -113,3 +113,18 @@ it("does not share cached groups between concurrent session owners", () => {
   expect(left(sessions)).toBe(a);
   expect(right([])[event]).toHaveLength(0);
 });
+
+it("does not rescan a dense sibling for holes when merging a changed session", () => {
+  let checks = 0;
+  const fixed = new Proxy([row("a")], {
+    get(target, key, receiver) {
+      if (key === "includes") checks++;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  const project = createSessionProjection();
+  project([session("a", fixed), session("b", [row("b")])]);
+  const next = project([session("a", fixed), session("b", [row("c")])]);
+  expect(next[event].map(r => r.id)).toEqual(["a", "c"]);
+  expect(checks).toBe(1);
+});
