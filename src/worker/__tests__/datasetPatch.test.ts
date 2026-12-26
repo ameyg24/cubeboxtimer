@@ -120,3 +120,19 @@ it("accounts for direct inserts against a shared patch budget, including zero", 
   after.solvesByEvent.first = Array(1024).fill(a);
   expect(datasetMessage(before, after, 2).type).toBe("initialize");
 });
+
+it("does not revisit the unchanged prefix of a tracked append", () => {
+  let reads = 0;
+  const rows = new Proxy([a, b], {
+    get(target, key, receiver) {
+      if (key === "0" || key === "1") reads++;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  const next = appendSolve(rows, c);
+  reads = 0;
+  expect(changedRange(event, rows, next)).toStrictEqual({ event, start: 2, remove: 0, insert: [c] });
+  expect(reads).toBe(0);
+  changedRange(event, rows, next.slice());
+  expect(reads).toBe(2);
+});
