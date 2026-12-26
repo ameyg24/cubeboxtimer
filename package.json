@@ -49,6 +49,7 @@
     "benchmark:worker-buffers": "sh scripts/recordPatchBench.sh --buffers",
     "benchmark:delivery": "vite-node scripts/deliveryBench.ts",
     "benchmark:projection": "vite-node scripts/projectionBench.ts",
+    "benchmark:solve-edits": "sh scripts/solveEditBench.sh",
     "profile:cpp": "sh cpp/profile.sh",
     "profile:records": "sh cpp/recordProfile.sh",
     "benchmark:crossover": "sh cpp/crossover.sh",

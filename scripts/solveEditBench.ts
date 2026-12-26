@@ -1,0 +1,105 @@
+import { deepStrictEqual, strictEqual } from "node:assert";
+import { performance } from "node:perf_hooks";
+import { computeRecordHistory, toChronological, type TimedSolve } from "../src/analytics/records";
+import { createRecordStream } from "../src/analytics/recordStream";
+import { appendSolve, patchSolve, removeSolve } from "../src/storage/solveEdits";
+import type { PersistedSolve } from "../src/storage/types";
+import { createWorkerCore } from "../src/worker/analyticsWorkerCore";
+import { datasetMessage } from "../src/worker/datasetPatch";
+import { PROTOCOL_VERSION, type WorkerDataset } from "../src/worker/protocol";
+import { createSessionProjection } from "../src/worker/sessionProjection";
+import { history } from "./rollingData";
+
+const root = process.env.EDIT_BASELINE;
+if (!root) throw Error("Run npm run benchmark:solve-edits");
+const prior: typeof import("../src/worker/datasetPatch") =
+  await import(`${root}/worker/datasetPatch.ts`);
+const projection: typeof import("../src/worker/sessionProjection") =
+  await import(`${root}/worker/sessionProjection.ts`);
+
+const event = "3x3x3";
+const warmup = 10, rounds = 301;
+type Mode = "append" | "penalty" | "undo";
+type Rows = PersistedSolve[];
+
+// Reproduce the immutable operations in useSolveSessions at 65b37c2.
+function edit(old: boolean, mode: Mode, rows: Rows, solve: PersistedSolve, step: number) {
+  const last = rows.length - 1;
+  switch (mode) {
+    case "append": return old ? [...rows, solve] : appendSolve(rows, solve);
+    case "undo": return old ? rows.filter((_, i) => i !== last) : removeSolve(rows, last);
+    case "penalty": {
+      const patch = { penalty: step % 2 ? "DNF" : "+2" };
+      return old ? rows.map((s, i) => i === last ? { ...s, ...patch } : s) : patchSolve(rows, last, patch);
+    }
+  }
+}
+
+function receiver(old: boolean, initial: Rows) {
+  const project = old ? projection.createSessionProjection() : createSessionProjection();
+  const message = old ? prior.datasetMessage : datasetMessage;
+  const core = createWorkerCore();
+  const competitions: WorkerDataset["competitions"] = [];
+  let before: WorkerDataset | null = null;
+  let rows = initial;
+  const sender: number[] = [], total: number[] = [];
+
+  function run(mode: Mode, solve: PersistedSolve, step: number) {
+    const version = step + 1;
+    const start = performance.now();
+    if (step) rows = edit(old, mode, rows, solve, step);
+    const groups = project([{ id: "active", solves: { [event]: rows } }]);
+    const next = { solvesByEvent: groups, competitions };
+    const update = message(before, next, version);
+    const sent = performance.now();
+    const ack = core.handle(structuredClone(update));
+    const result = structuredClone(core.handle(structuredClone({
+      protocolVersion: PROTOCOL_VERSION, type: "compute", requestId: version,
+      datasetVersion: version, event, nodes: ["recordHistory"], now: 0,
+    })));
+    const end = performance.now();
+    before = next;
+    if (step > warmup) {
+      sender.push(sent - start);
+      total.push(end - start);
+    }
+    if (ack.type !== "result" || ack.datasetVersion !== version ||
+        result.type !== "result" || result.datasetVersion !== version) throw Error("worker failed");
+    strictEqual(update.type, step ? "patch" : "initialize");
+    if (update.type === "patch") strictEqual(update.changes.length, 1);
+    return { update, result, rows: groups[event] };
+  }
+  return { run, sender, total };
+}
+
+function percentiles(values: number[]) {
+  values.sort((a, b) => a - b);
+  return [0.5, 0.95, 0.99].map(q => (1000 * values[Math.ceil(values.length * q) - 1]).toFixed(2)).join("/");
+}
+
+function compare(count: number, mode: Mode) {
+  const data = history(count + warmup + rounds).map((s, i) => ({
+    ...s, id: String(i), cubeDimension: event, localCreatedAt: i,
+  }));
+  const initial = data.slice(0, count);
+  const old = receiver(true, initial), current = receiver(false, initial);
+  for (let step = 0; step <= warmup + rounds; step++) {
+    const solve = data[count + step - 1];
+    const [first, second] = step % 2 ? [old, current] : [current, old];
+    const a = first.run(mode, solve, step);
+    const b = second.run(mode, solve, step);
+    deepStrictEqual(a.update, b.update);
+    deepStrictEqual(a.result, b.result);
+    if (!step || step === warmup + rounds) {
+      deepStrictEqual(a.rows, b.rows);
+      deepStrictEqual(a.result.results.recordHistory, computeRecordHistory(toChronological(a.rows as TimedSolve[])));
+    }
+  }
+  const values = [old.sender, current.sender, old.total, current.total].map(percentiles);
+  process.stdout.write(`| ${count} ${mode} | ${values.join(" | ")} |\n`);
+}
+
+if (!createRecordStream()) throw Error("Solve edit benchmark requires the Wasm record kernels");
+for (const count of [1000, 25000, 100000]) compare(count, "append");
+compare(100000, "penalty");
+compare(100000, "undo");
