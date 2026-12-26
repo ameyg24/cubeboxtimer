@@ -36,3 +36,16 @@ export function appendSolve(rows: Rows, solve: PersistedSolve): Rows {
   if (solve === undefined || !isDenseSession(rows)) return [...rows, solve];
   return edited(rows, rows.concat([solve]), rows.length);
 }
+
+function editable(rows: Rows, index: number): boolean {
+  return Number.isInteger(index) && index >= 0 && index < rows.length && isDenseSession(rows);
+}
+
+export function patchSolve(rows: Rows, index: number, patch: Partial<PersistedSolve>): Rows {
+  if (!editable(rows, index)) {
+    return rows.map((solve, i) => i === index ? { ...solve, ...patch } : solve);
+  }
+  const next = rows.slice();
+  next[index] = { ...rows[index], ...patch };
+  return edited(rows, next, index);
+}
