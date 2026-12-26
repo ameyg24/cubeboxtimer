@@ -1,0 +1,21 @@
+import { expect, it } from "vitest";
+import type { PersistedSolve } from "../types";
+import { appendSolve, directEditIndex, isDenseSession } from "../solveEdits";
+
+const row = (id: string): PersistedSolve => ({ id, cubeDimension: "3x3x3", millis: 12000 });
+
+it("recognizes only the exact parent even across branches with identical rows", () => {
+  const base = [row("0")];
+  Object.freeze(base);
+  const a = appendSolve(base, base[0]);
+  const b = appendSolve(base, base[0]);
+  const c = appendSolve(a, row("1"));
+  expect(directEditIndex(base, a)).toBe(1);
+  expect(directEditIndex(a, c)).toBe(2);
+  expect(directEditIndex(b, c)).toBeUndefined();
+  expect(directEditIndex(base, c)).toBeUndefined();
+  expect(directEditIndex(base, structuredClone(a))).toBeUndefined();
+  expect(base).toHaveLength(1);
+  expect(a[1]).toBe(base[0]);
+  expect(Object.getOwnPropertyNames(a)).toEqual(["0", "1", "length"]);
+});
