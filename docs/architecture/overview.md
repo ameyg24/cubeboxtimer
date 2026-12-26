@@ -140,8 +140,9 @@ and unavailable Wasm use full replay.
 The cache retains four fields per solve plus one position per personal record.
 It references the worker's existing array and queues only bounded extra row
 references. A validated append of K solves takes O(K + P) amortized work for
-record updates and the detached response with P record events. Detecting
-the changed range on the sender still takes O(N) for N solves.
+record updates and the detached response with P record events. For one
+dense session, the sender can locate a direct edit in constant time.
+Copying the immutable session array still takes O(N) for N solves.
 
 A private event array can already contain the next version when the record
 cache sees a patch. The prior length is the sum of the committed prefix
@@ -541,8 +542,21 @@ replace affected solve objects and their enclosing arrays, including edits
 to nested metadata. Other producers default to full snapshots.
 
 For consecutive immutable inputs, [datasetMessage](../../src/worker/datasetPatch.ts)
-finds the shared prefix and suffix by object identity for each event. It
-sends at most one contiguous replacement per event, which also handles a
+first checks for a direct edit. The [session operations](../../src/storage/solveEdits.ts)
+assign a unique token to each immutable dense array. An append, replacement
+or removal records just the parent token and edit index against the new
+array in a weak map. Tokens have no back pointers. Dropping a snapshot
+allows its array to be collected even while the next snapshot is live.
+
+The sender uses the index only when its actual previous array has the
+matching token. It infers the edit type from the length change. A repeated
+reference at the deletion boundary can move the first mismatch, so the
+sender falls back to scanning the shared prefix and suffix by identity.
+This scan also handles skipped renders, merged groups, rehydration and
+sparse imports. No tokens cross the worker boundary.
+[Compare direct and fallback workloads](worker-delivery.md#from-session-edits-to-record-replies).
+
+Each event gets at most one contiguous replacement. This also handles a
 solve added in the middle of the flattened history. Duplicate IDs and
 timestamps do not affect detection. Changed competitions travel as a full
 list. Event key changes and updates exceeding 1,024 inserted rows use a
