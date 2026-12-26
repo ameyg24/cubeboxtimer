@@ -1,3 +1,4 @@
+import { appendSolve, patchSolve, removeSolve } from "../../storage/solveEdits";
 import { expect, it } from "vitest";
 import { applyPatch, changedRange, datasetMessage } from "../datasetPatch";
 import type { WorkerDataset } from "../protocol";
@@ -87,6 +88,21 @@ it("round-trips every pair of short lists from a shared two-row pool", () => {
       const message = datasetMessage(before, after, 2);
       if (message.type !== "patch") throw new Error("expected patch");
       expect(applyPatch(structuredClone(before), 1, structuredClone(message))).toEqual(after);
+    }
+  }
+});
+
+it("matches a full positional scan for every single edit of short duplicate histories", () => {
+  for (let length = 0; length <= 6; length++) {
+    for (let mask = 0; mask < 2 ** length; mask++) {
+      const rows = Array.from({ length }, (_, i) => (mask >> i) & 1 ? a : b);
+      const variants = [appendSolve(rows, a), appendSolve(rows, b)];
+      for (let i = 0; i < length; i++) {
+        variants.push(removeSolve(rows, i), patchSolve(rows, i, { millis: a.millis }));
+      }
+      for (const next of variants) {
+        expect(changedRange(event, rows, next)).toStrictEqual(changedRange(event, rows, next.slice()));
+      }
     }
   }
 });
