@@ -54,6 +54,7 @@ function receiver(old: boolean, initial: Rows, fixed: Rows[], position: number) 
   let before: WorkerDataset | null = null;
   let rows = initial;
   const inactive = fixed.map((part, i) => ({ id: String(i), solves: { [event]: part } }));
+  const offset = fixed.slice(0, position).reduce((n, part) => n + part.length, 0);
   const prefix = inactive.slice(0, position), suffix = inactive.slice(position);
   const sender: number[] = [], total: number[] = [];
 
@@ -81,8 +82,11 @@ function receiver(old: boolean, initial: Rows, fixed: Rows[], position: number) 
     strictEqual(update.type, step ? "patch" : "initialize");
     if (update.type === "patch") {
       strictEqual(update.changes.length, 1);
-      const { remove, insert } = update.changes[0];
-      strictEqual(Math.max(remove, insert.length), mode === "batch" ? 2 : 1);
+      const { start, remove, insert } = update.changes[0];
+      const appended = mode === "batch" ? 2 : mode === "undo" ? 0 : 1;
+      strictEqual(start, offset + rows.length - appended);
+      strictEqual(remove, mode === "penalty" || mode === "undo" ? 1 : 0);
+      strictEqual(insert.length, appended);
     }
     return { update, result, rows: groups[event] };
   }
