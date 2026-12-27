@@ -47,6 +47,11 @@ when the previous array matches. Including the immutable array copy,
 median append time through the record reply fell from **345.58 µs to 133.87 µs**
 at 100,000 synthetic solves in Node. [See latency, fallbacks and CPU counters](docs/architecture/worker-delivery.md#from-session-edits-to-record-replies).
 
+With two populated sessions, the sender skips unchanged groups when
+locating edits. For an append to the first session at 100,000 synthetic
+solves, median time through the record reply fell from **298.21 µs to 198.88 µs**
+in Node. [Compare session layouts, CPU use and memory](docs/architecture/worker-delivery.md#merged-session-updates).
+
 ## Features
 
 - **WCA-style timer** - start and stop with the spacebar or a tap, with a visual countdown.
@@ -139,6 +144,8 @@ The app is served at http://localhost:5173 (or the port shown in your terminal).
 | `npm run benchmark:kernel` | Compare current and prior Wasm results and replay percentiles |
 | `npm run profile:cpp` | Measure process counters for the prior array, updated array and AVL tree |
 | `npm run benchmark:worker-buffers` | Measure worker array reuse, first writes and record update latency |
+| `npm run benchmark:merged-edits` | Measure updates across session counts and active positions |
+| `npm run profile:merged-edits` | Profile two-session appends with macOS hardware counters |
 | `npm run benchmark:solve-edits` | Time immutable appends, penalties and undo through the record response |
 | `npm run profile:solve-edits` | Compare macOS sender instructions, cycles and peak memory |
 | `npm run benchmark:projection` | Compare dashboard and worker preparation through the cloned record response |
