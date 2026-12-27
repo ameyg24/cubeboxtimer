@@ -128,9 +128,11 @@ function profile(old: boolean) {
   const project = old ? projection.createSessionProjection() : createSessionProjection();
   const message = old ? prior.datasetMessage : datasetMessage;
   const competitions: WorkerDataset["competitions"] = [];
-  let rows: Rows = data.slice(0, count);
+  const offset = merged ? count / 2 : 0;
+  const inactive = { id: "fixed", solves: { [event]: data.slice(0, offset) } };
+  let rows: Rows = data.slice(offset, count);
   const snapshot = () => ({
-    solvesByEvent: project([{ id: "active", solves: { [event]: rows } }]), competitions,
+    solvesByEvent: project([{ id: "active", solves: { [event]: rows } }, inactive]), competitions,
   });
   let before = snapshot();
   for (let i = 0; i < steps; i++) {
@@ -139,11 +141,12 @@ function profile(old: boolean) {
     const after = snapshot();
     const update = message(before, after, i + 2);
     if (update.type !== "patch") throw Error("missing patch");
-    deepStrictEqual(update.changes, [{ event, start: count + i, remove: 0, insert: [solve] }]);
+    deepStrictEqual(update.changes, [{ event, start: count - offset + i, remove: 0, insert: [solve] }]);
     strictEqual(update.changes[0].insert[0], solve);
     before = after;
   }
-  deepStrictEqual(rows, data);
+  deepStrictEqual(rows, data.slice(offset));
+  deepStrictEqual(before.solvesByEvent[event], rows.concat(data.slice(0, offset)));
   process.stdout.write(steps + " appends verified\n");
 }
 
