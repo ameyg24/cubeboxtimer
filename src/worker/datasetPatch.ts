@@ -1,4 +1,4 @@
-import { directEditIndex } from "../storage/solveEdits";
+import { projectedEditIndex } from "./sessionProjection";
 import { PROTOCOL_VERSION } from "./protocol";
 import type { InitializeMessage, PatchMessage, SolveChange, SolvesByEvent, WorkerDataset } from "./protocol";
 
@@ -11,10 +11,9 @@ export function changedRange(
 ): SolveChange | null | undefined {
   if (before === after) return null;
   const common = Math.min(before.length, after.length);
-  const index = directEditIndex(before, after);
-  // The constructors change one position. Removing the first of several
-  // identical references can extend the common prefix, so let the original
-  // scan choose its canonical position in that case.
+  const index = projectedEditIndex(before, after);
+  // Inserting or removing a repeated reference at a session boundary
+  // can extend the common prefix. Preserve the scan's canonical position.
   if (index !== undefined && (index === common || before[index] !== after[index])) {
     const remove = before.length >= after.length ? 1 : 0;
     const count = after.length >= before.length ? 1 : 0;
