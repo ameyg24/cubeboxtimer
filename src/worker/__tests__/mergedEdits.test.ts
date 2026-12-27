@@ -137,3 +137,13 @@ it("keeps positions correct above the concat argument limit", () => {
   expect(after[2049]).toBe(a);
   expect(after[2050]).toBe(before[2049]);
 });
+
+it("never tags a shared session edited twice as a single change", () => {
+  const project = view();
+  const shared = [a, b], middle = [c];
+  const before = project(shared, middle, shared);
+  const updated = patchSolve(shared, 0, { penalty: "+2" });
+  const after = project(updated, middle, updated);
+  check(before, after);
+  expect(changedRange(event, before, after)?.remove).toBe(4);
+});
