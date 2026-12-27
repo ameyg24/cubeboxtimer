@@ -38,3 +38,19 @@ it.each([0, 1, 2])("translates append, edit and undo in segment %i", which => {
   check(edited, project(...parts), tail);
   expect(initial).toStrictEqual([a, b, b, c, a, c, b, a, b]);
 });
+
+it("rejects stale, cloned and independently projected parents", () => {
+  const project = view(), other = view();
+  const left = [a], right = [c];
+  const first = project(left, right);
+  const sameRows = other(left, right);
+  const next = appendSolve(left, b);
+  const middle = project(next, right);
+  const last = project(next, patchSolve(right, 0, { millis: 1 }));
+  check(first, middle, 1);
+  check(middle, last, 2);
+  check(first, last);
+  check(sameRows, middle);
+  check(first.slice(), middle);
+  check(first, structuredClone(middle));
+});
