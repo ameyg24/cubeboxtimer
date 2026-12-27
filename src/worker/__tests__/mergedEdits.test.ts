@@ -54,3 +54,16 @@ it("rejects stale, cloned and independently projected parents", () => {
   check(first.slice(), middle);
   check(first, structuredClone(middle));
 });
+
+it("falls back on multiple changed segments and batched local edits", () => {
+  const project = view();
+  const first = [a], second = [b];
+  const before = project(first, second);
+  const left = appendSolve(first, c), right = appendSolve(second, a);
+  const both = project(left, right);
+  check(before, both);
+  const twice = appendSolve(appendSolve(left, c), b);
+  const next = project(twice, right);
+  check(both, next);
+  check(next, project(twice, removeSolve(right, 0)), 4);
+});
