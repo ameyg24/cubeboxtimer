@@ -212,3 +212,15 @@ it("matches every ordered pair of small layouts with shared and distinct referen
     }
   }
 });
+
+it("enforces the exact insertion budget after skipping large unchanged sessions", () => {
+  const project = view();
+  const left = Array(1200).fill(a), right = Array(1300).fill(b);
+  const before = project(left, right);
+  const bulk = Array(1025).fill(c);
+  const after = project(left, bulk, right);
+  expect(changedRange(event, before, after, 1024)).toBeUndefined();
+  expect(changedRange(event, before, after, 1025)).toStrictEqual({
+    event, start: 1200, remove: 0, insert: bulk,
+  });
+});
