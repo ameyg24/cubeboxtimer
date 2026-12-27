@@ -99,3 +99,19 @@ it("rescans reordered, replaced and removed sessions even with equal dimensions"
   check(replaced, removed);
   check(removed, project(left, right, next));
 });
+
+it("matches the canonical scan for insertions and deletions across repeated boundaries", () => {
+  const project = view();
+  for (let mask = 0; mask < 64; mask++) {
+    const sample = Array.from({ length: 6 }, (_, i) => (mask >> i) & 1 ? a : b);
+    const left = sample.slice(0, 2), middle = sample.slice(2, 4), end = sample.slice(4);
+    const before = project(left, middle, end);
+    const longer = appendSolve(left, a);
+    const inserted = project(longer, middle, end);
+    check(before, inserted, 2);
+    const shorter = project(removeSolve(longer, 2), middle, end);
+    check(inserted, shorter, 2);
+    expect(changedRange(event, before, inserted, 0)).toBeUndefined();
+    expect(changedRange(event, inserted, shorter, 0)?.remove).toBe(1);
+  }
+});
