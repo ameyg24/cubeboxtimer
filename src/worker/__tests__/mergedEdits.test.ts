@@ -183,3 +183,18 @@ it("bounds a batched change by both unaffected neighbors", () => {
     event, start: 4, remove: 0, insert: [c, c],
   });
 });
+
+it("bounds membership changes without overlapping aliased outer segments", () => {
+  const project = view();
+  const left = [a, b], right = [c], extra = [b, a];
+  const initial = project(left, right);
+  const added = project(left, extra, right);
+  expect(projectedEdges(initial, added)).toEqual({ prefix: 2, suffix: 1 });
+  check(initial, added);
+  const removed = project(left, right);
+  expect(projectedEdges(added, removed)).toEqual({ prefix: 2, suffix: 1 });
+  check(added, removed);
+  const alias = project(left, right, right);
+  expect(projectedEdges(removed, alias)).toEqual({ prefix: 3, suffix: 0 });
+  check(removed, alias);
+});
