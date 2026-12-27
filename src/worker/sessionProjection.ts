@@ -17,29 +17,51 @@ function segments(sessions: readonly PersistedSession[], event: string) {
 
 // Only dense multi-session projections own these tokens. A child holds
 // its parent's opaque token, never the old array or its edit history.
-type Merge = { token: object; edit?: { parent: object; index: number } };
+type Edges = { readonly prefix: number; readonly suffix: number };
+type Merge = { token: object; parent?: object; edges?: Edges };
 const merges = new WeakMap<Rows, Merge>();
 
-function translatedIndex(last: Rows[], parts: Rows[]): number | undefined {
-  if (last.length !== parts.length) return undefined;
-  let offset = 0;
-  let index: number | undefined;
-  for (let i = 0; i < parts.length; i++) {
-    if (last[i] !== parts[i]) {
-      if (index !== undefined) return undefined;
-      const local = directEditIndex(last[i], parts[i]);
-      if (local === undefined) return undefined;
-      index = offset + local;
-    }
-    offset += last[i].length;
-  }
-  return index;
+function singleEdit(index: number, before: Rows, after: Rows): Edges {
+  // Replacements consume one row in both arrays. Inserts and deletes
+  // consume no rows in the shorter one.
+  const common = Math.min(before.length, after.length);
+  const replaced = before.length === after.length ? 1 : 0;
+  return { prefix: index, suffix: common - index - replaced };
 }
 
-export function projectedEditIndex(before: Rows, after: Rows): number | undefined {
-  const edit = merges.get(after)?.edit;
-  if (!edit) return directEditIndex(before, after);
-  return edit.parent === merges.get(before)?.token ? edit.index : undefined;
+// Skip complete shared segments on either side, even after a batch or
+// session insertion. The two walks must never count a segment twice.
+function sharedEdges(last: Rows[], parts: Rows[]): Edges {
+  const common = Math.min(last.length, parts.length);
+  let first = 0, prefix = 0, suffix = 0;
+  while (first < common && last[first] === parts[first]) {
+    prefix += parts[first].length;
+    first++;
+  }
+  let a = last.length - 1, b = parts.length - 1;
+  while (a >= first && b >= first && last[a] === parts[b]) {
+    suffix += last[a].length;
+    a--;
+    b--;
+  }
+  // Exactly one remaining segment on each side may have a tracked edit.
+  if (first === a && first === b) {
+    const before = last[first], after = parts[first];
+    const index = directEditIndex(before, after);
+    if (index !== undefined) {
+      const local = singleEdit(index, before, after);
+      prefix += local.prefix;
+      suffix += local.suffix;
+    }
+  }
+  return { prefix, suffix };
+}
+
+export function projectedEdges(before: Rows, after: Rows): Edges | undefined {
+  const merge = merges.get(after);
+  if (merge) return merge.parent === merges.get(before)?.token ? merge.edges : undefined;
+  const index = directEditIndex(before, after);
+  return index === undefined ? undefined : singleEdit(index, before, after);
 }
 
 function flatten(parts: Rows[], last?: Rows[], before?: Rows): Rows {
@@ -51,8 +73,8 @@ function flatten(parts: Rows[], last?: Rows[], before?: Rows): Rows {
   const merge: Merge = { token: {} };
   const parent = before && merges.get(before);
   if (parent && last) {
-    const index = translatedIndex(last, parts);
-    if (index !== undefined) merge.edit = { parent: parent.token, index };
+    merge.parent = parent.token;
+    merge.edges = sharedEdges(last, parts);
   }
   merges.set(rows, merge);
   return rows;

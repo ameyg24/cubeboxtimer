@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { appendSolve, patchSolve, removeSolve } from "../../storage/solveEdits";
 import type { PersistedSolve } from "../../storage/types";
 import { changedRange } from "../datasetPatch";
-import { createSessionProjection, projectedEditIndex } from "../sessionProjection";
+import { createSessionProjection, projectedEdges } from "../sessionProjection";
 
 const event = "3x3x3";
 type Rows = PersistedSolve[];
@@ -18,7 +18,13 @@ function view() {
 
 // Dropping array identity keeps row references intact but forces a full scan.
 function check(before: Rows, after: Rows, index?: number) {
-  expect(projectedEditIndex(before, after)).toBe(index);
+  const edges = projectedEdges(before, after);
+  if (index !== undefined) expect(edges?.prefix).toBe(index);
+  if (edges) {
+    expect(edges.prefix + edges.suffix).toBeLessThanOrEqual(Math.min(before.length, after.length));
+    expect(before.slice(0, edges.prefix)).toStrictEqual(after.slice(0, edges.prefix));
+    expect(before.slice(before.length - edges.suffix)).toStrictEqual(after.slice(after.length - edges.suffix));
+  }
   expect(changedRange(event, before, after)).toStrictEqual(changedRange(event, before, after.slice()));
 }
 
@@ -49,7 +55,9 @@ it("rejects stale, cloned and independently projected parents", () => {
   const last = project(next, patchSolve(right, 0, { millis: 1 }));
   check(first, middle, 1);
   check(middle, last, 2);
+  expect(projectedEdges(first, last)).toBeUndefined();
   check(first, last);
+  expect(projectedEdges(sameRows, middle)).toBeUndefined();
   check(sameRows, middle);
   check(first.slice(), middle);
   check(first, structuredClone(middle));

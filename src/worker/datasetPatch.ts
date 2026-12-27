@@ -1,4 +1,4 @@
-import { projectedEditIndex } from "./sessionProjection";
+import { projectedEdges } from "./sessionProjection";
 import { PROTOCOL_VERSION } from "./protocol";
 import type { InitializeMessage, PatchMessage, SolveChange, SolvesByEvent, WorkerDataset } from "./protocol";
 
@@ -11,22 +11,15 @@ export function changedRange(
 ): SolveChange | null | undefined {
   if (before === after) return null;
   const common = Math.min(before.length, after.length);
-  let index = projectedEditIndex(before, after);
-  if (index !== undefined) {
-    // The prefix before this single edit is proven equal. A repeated
-    // reference can extend it across the next session. Walk just that run
-    // to emit the same position as a full prefix scan.
-    while (index < common && before[index] === after[index]) index++;
-    const remove = before.length >= after.length ? 1 : 0;
-    const count = after.length >= before.length ? 1 : 0;
-    if (count > budget) return undefined;
-    return { event, start: index, remove, insert: count ? [after[index]] : [] };
-  }
-  let start = 0;
+  const edges = projectedEdges(before, after);
+  let start = edges?.prefix ?? 0;
   while (start < common && before[start] === after[start]) start++;
   if (start === before.length && start === after.length) return null;
-  let end = before.length;
-  let nextEnd = after.length;
+  // A run of repeated references can extend the canonical prefix into
+  // a shared trailing session. Never skip past the end of that prefix.
+  const suffix = Math.min(edges?.suffix ?? 0, common - start);
+  let end = before.length - suffix;
+  let nextEnd = after.length - suffix;
   while (end > start && nextEnd > start && before[end - 1] === after[nextEnd - 1]) {
     end--;
     nextEnd--;

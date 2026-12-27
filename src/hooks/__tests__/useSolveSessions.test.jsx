@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useSolveSessions } from "../useSolveSessions.js";
-import { projectedEditIndex } from "../../worker/sessionProjection";
+import { projectedEdges } from "../../worker/sessionProjection";
 import { directEditIndex } from "../../storage/solveEdits";
 import { createIndexedDbRepository } from "../../storage/indexedDb";
 
@@ -306,9 +306,9 @@ it("tracks a non-tail append after switching back to the first session", async (
   expect(result.current.allSolves).toBe(initial);
   act(() => result.current.addSolve(solve({ id: "c" })));
   const next = result.current.allSolves;
-  expect(projectedEditIndex(initial, next)).toBe(1);
+  expect(projectedEdges(initial, next)?.prefix).toBe(1);
   expect(next.map(s => s.id)).toEqual(["a", "c", "b"]);
   await act(async () => result.current.deleteSolve(1));
-  expect(projectedEditIndex(next, result.current.allSolves)).toBe(1);
+  expect(projectedEdges(next, result.current.allSolves)?.prefix).toBe(1);
   expect(result.current.allSolves).toEqual(initial);
 });
