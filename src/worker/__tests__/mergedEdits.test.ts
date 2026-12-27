@@ -168,3 +168,18 @@ it("retains the last complete merged parent if a later event throws", () => {
   expect(() => project([session(next), broken])).toThrow("unavailable");
   check(before, project([session(next), session(right)])[event], 1);
 });
+
+it("bounds a batched change by both unaffected neighbors", () => {
+  const project = view();
+  const left = [a, b], right = [c, b, a], middle = [b];
+  const before = project(left, middle, right);
+  const batch = appendSolve(appendSolve(middle, c), c);
+  const after = project(left, batch, right);
+  expect(projectedEdges(before, after)).toEqual({ prefix: 2, suffix: 3 });
+  check(before, after);
+  // The appended c matches the start of the suffix. The full scan
+  // consumes that reference before it starts comparing from the end.
+  expect(changedRange(event, before, after)).toStrictEqual({
+    event, start: 4, remove: 0, insert: [c, c],
+  });
+});
