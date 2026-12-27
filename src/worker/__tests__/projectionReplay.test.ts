@@ -211,3 +211,22 @@ it("matches full replay through tracked changes at every session boundary", () =
     }
   }
 });
+
+it("keeps offsets independent for two events edited in different sessions", () => {
+  const check = replay();
+  const first = rows(260), second = rows(120, 200);
+  const left = rows(100, 0, other), right = rows(260, 100, other);
+  const sessions = (a: PersistedSolve[], b: PersistedSolve[]) => [
+    { id: "same", solves: { [event]: first, [other]: b } },
+    { id: "same", solves: { [event]: a, [other]: right } },
+  ];
+  check(sessions(second, left));
+  const updated = sessions(patchSolve(second, 3, { millis: 2 }), appendSolve(left, rows(1, 600, other)[0]));
+  const message = check(updated);
+  if (message.type !== "patch") throw Error("expected patch");
+  expect(message.changes).toMatchObject([
+    { event: other, start: 100, remove: 0 },
+    { event, start: 263, remove: 1 },
+  ]);
+  check(updated, other);
+});
