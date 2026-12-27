@@ -1,0 +1,40 @@
+import { expect, it } from "vitest";
+import { appendSolve, patchSolve, removeSolve } from "../../storage/solveEdits";
+import type { PersistedSolve } from "../../storage/types";
+import { changedRange } from "../datasetPatch";
+import { createSessionProjection, projectedEditIndex } from "../sessionProjection";
+
+const event = "3x3x3";
+type Rows = PersistedSolve[];
+const row = (id: string): PersistedSolve => ({ id, cubeDimension: event, millis: 12000 });
+const a = row("a"), b = row("b"), c = row("c");
+
+function view() {
+  const project = createSessionProjection();
+  return (...parts: Rows[]) => project(parts.map(rows => ({
+    id: "repeated", solves: { [event]: rows },
+  })))[event];
+}
+
+// Dropping array identity keeps row references intact but forces a full scan.
+function check(before: Rows, after: Rows, index?: number) {
+  expect(projectedEditIndex(before, after)).toBe(index);
+  expect(changedRange(event, before, after)).toStrictEqual(changedRange(event, before, after.slice()));
+}
+
+it.each([0, 1, 2])("translates append, edit and undo in segment %i", which => {
+  const project = view();
+  const parts = [[a, b], [b, c, a], [c, b, a, b]];
+  const offset = parts.slice(0, which).flat().length;
+  const tail = offset + parts[which].length;
+  const initial = project(...parts);
+  parts[which] = appendSolve(parts[which], c);
+  const added = project(...parts);
+  check(initial, added, tail);
+  parts[which] = patchSolve(parts[which], 0, { penalty: "DNF" });
+  const edited = project(...parts);
+  check(added, edited, offset);
+  parts[which] = removeSolve(parts[which], parts[which].length - 1);
+  check(edited, project(...parts), tail);
+  expect(initial).toStrictEqual([a, b, b, c, a, c, b, a, b]);
+});
