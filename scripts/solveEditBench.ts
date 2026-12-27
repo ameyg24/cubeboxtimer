@@ -46,7 +46,7 @@ function edit(old: boolean, mode: Mode, rows: Rows, solve: PersistedSolve, step:
   }
 }
 
-function receiver(old: boolean, initial: Rows, fixed: Rows[]) {
+function receiver(old: boolean, initial: Rows, fixed: Rows[], position: number) {
   const project = old ? projection.createSessionProjection() : createSessionProjection();
   const message = old ? prior.datasetMessage : datasetMessage;
   const core = createWorkerCore();
@@ -54,13 +54,14 @@ function receiver(old: boolean, initial: Rows, fixed: Rows[]) {
   let before: WorkerDataset | null = null;
   let rows = initial;
   const inactive = fixed.map((part, i) => ({ id: String(i), solves: { [event]: part } }));
+  const prefix = inactive.slice(0, position), suffix = inactive.slice(position);
   const sender: number[] = [], total: number[] = [];
 
   function run(mode: Mode, solve: PersistedSolve, step: number) {
     const version = step + 1;
     const start = performance.now();
     if (step) rows = edit(old, mode, rows, solve, step);
-    const groups = project([{ id: "active", solves: { [event]: rows } }, ...inactive]);
+    const groups = project([...prefix, { id: "active", solves: { [event]: rows } }, ...suffix]);
     const next = { solvesByEvent: groups, competitions };
     const update = message(before, next, version);
     const sent = performance.now();
@@ -93,14 +94,14 @@ function percentiles(values: number[]) {
   return [0.5, 0.95, 0.99].map(q => (1000 * values[Math.ceil(values.length * q) - 1]).toFixed(2)).join("/");
 }
 
-function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1) {
+function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1, position = 0) {
   const data = history(count + warmup + rounds).map((s, i) => ({
     ...s, id: String(i), cubeDimension: event, localCreatedAt: i,
   }));
   const width = count / sessions;
   const fixed = Array.from({ length: sessions - 1 }, (_, i) => data.slice(i * width, (i + 1) * width));
   const initial = data.slice(count - width, count);
-  const old = receiver(true, initial, fixed), current = receiver(false, initial, fixed);
+  const old = receiver(true, initial, fixed, position), current = receiver(false, initial, fixed, position);
   for (let step = 0; step <= warmup + rounds; step++) {
     const solve = data[count + step - 1];
     const [first, second] = step % 2 ? [old, current] : [current, old];
@@ -114,7 +115,7 @@ function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1)
     }
   }
   const values = [old.sender, current.sender, old.total, current.total].map(percentiles);
-  const label = merged ? `${count} / ${sessions} ${mode}` : `${count} ${mode}`;
+  const label = merged ? `${count} / ${position + 1} of ${sessions} ${mode}` : `${count} ${mode}`;
   process.stdout.write(`| ${label} | ${values.join(" | ")} |\n`);
 }
 
@@ -157,6 +158,8 @@ if (process.env.EDIT_PROFILE) {
   if (merged) {
     for (const count of [1000, 25000, 100000]) compare(count, "append", 2);
     for (const sessions of [1, 10, 100]) compare(100000, "append", sessions);
+    compare(100000, "append", 2, 1);
+    compare(100000, "append", 10, 5);
     for (const mode of ["penalty", "undo", "batch"] as const) compare(100000, mode, 2);
   } else {
     for (const count of [1000, 25000, 100000]) compare(count, "append");
