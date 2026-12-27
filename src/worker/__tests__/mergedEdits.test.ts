@@ -126,3 +126,14 @@ it("advances past identical rows across multiple boundaries without revisiting t
     event, start: 5, remove: 0, insert: [a],
   });
 });
+
+it("keeps positions correct above the concat argument limit", () => {
+  const project = view();
+  const parts = Array.from({ length: 2050 }, (_, i) => [row(String(i))]);
+  const before = project(...parts);
+  parts[2048] = appendSolve(parts[2048], a);
+  const after = project(...parts);
+  check(before, after, 2049);
+  expect(after[2049]).toBe(a);
+  expect(after[2050]).toBe(before[2049]);
+});
