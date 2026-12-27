@@ -147,3 +147,16 @@ it("never tags a shared session edited twice as a single change", () => {
   check(before, after);
   expect(changedRange(event, before, after)?.remove).toBe(4);
 });
+
+it("retains the last complete merged parent if a later event throws", () => {
+  const project = createSessionProjection();
+  const left = [a], right = [c];
+  const session = (rows: Rows) => ({ id: "s", solves: { [event]: rows } });
+  const before = project([session(left), session(right)])[event];
+  const next = appendSolve(left, b);
+  const broken = { id: "bad", solves: { [event]: right, get ["4x4x4"](): Rows {
+    throw Error("unavailable");
+  } } };
+  expect(() => project([session(next), broken])).toThrow("unavailable");
+  check(before, project([session(next), session(right)])[event], 1);
+});
