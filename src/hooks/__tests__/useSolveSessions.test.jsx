@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { useSolveSessions } from "../useSolveSessions.js";
+import { projectedEditIndex } from "../../worker/sessionProjection";
 import { directEditIndex } from "../../storage/solveEdits";
 import { createIndexedDbRepository } from "../../storage/indexedDb";
 
@@ -291,4 +292,23 @@ it("forwards consecutive edits to analytics but never tags a batched render as o
   });
   expect(result.current.allSolves).toHaveLength(3);
   expect(directEditIndex(remaining, result.current.allSolves)).toBeUndefined();
+});
+
+it("tracks a non-tail append after switching back to the first session", async () => {
+  const { result } = renderHook(() => useSolveSessions({ user: null, cubeDimension: "3x3x3" }));
+  await awaitHydration(result);
+  const first = result.current.activeSessionId;
+  act(() => result.current.addSolve(solve({ id: "a" })));
+  await act(async () => result.current.addSession());
+  act(() => result.current.addSolve(solve({ id: "b" })));
+  const initial = result.current.allSolves;
+  act(() => result.current.setActiveSessionId(first));
+  expect(result.current.allSolves).toBe(initial);
+  act(() => result.current.addSolve(solve({ id: "c" })));
+  const next = result.current.allSolves;
+  expect(projectedEditIndex(initial, next)).toBe(1);
+  expect(next.map(s => s.id)).toEqual(["a", "c", "b"]);
+  await act(async () => result.current.deleteSolve(1));
+  expect(projectedEditIndex(next, result.current.allSolves)).toBe(1);
+  expect(result.current.allSolves).toEqual(initial);
 });
