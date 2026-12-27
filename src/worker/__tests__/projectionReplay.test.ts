@@ -188,3 +188,26 @@ it("translates single-session edits safely across a merged view and back", () =>
   check([session("a", shorter)]);
   check([session("a", appendSolve(shorter, rows(1, 260)[0]))]);
 });
+
+it("matches full replay through tracked changes at every session boundary", () => {
+  const check = replay();
+  const parts: PersistedSolve[][] = [rows(130, 75), rows(135), rows(150, 20)];
+  const send = () => check(parts.map((part, i) => session(String(i), part)));
+  send();
+  for (const [i, solve] of rows(90, 220).entries()) {
+    const which = i % 3;
+    const target = parts[which];
+    switch (Math.floor(i / 3) % 5) {
+      case 0: parts[which] = appendSolve(target, solve); break;
+      case 1: parts[which] = patchSolve(target, 0, { penalty: "DNF" }); break;
+      case 2: parts[which] = removeSolve(target, target.length - 1); break;
+      case 3: parts[which] = appendSolve(target, { ...solve, millis: 1, localCreatedAt: 0 }); break;
+      default: parts[which] = removeSolve(target, solve.millis % target.length);
+    }
+    expect(send().type).toBe("patch");
+    if (i % 13 === 0) {
+      parts.reverse();
+      send();
+    }
+  }
+});
