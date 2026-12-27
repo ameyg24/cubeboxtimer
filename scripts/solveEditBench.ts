@@ -2,7 +2,7 @@ import { deepStrictEqual, strictEqual } from "node:assert";
 import { performance } from "node:perf_hooks";
 import { computeRecordHistory, toChronological, type TimedSolve } from "../src/analytics/records";
 import { createRecordStream } from "../src/analytics/recordStream";
-import { appendSolve, patchSolve, removeSolve } from "../src/storage/solveEdits";
+import * as currentOps from "../src/storage/solveEdits";
 import type { PersistedSolve } from "../src/storage/types";
 import { createWorkerCore } from "../src/worker/analyticsWorkerCore";
 import { datasetMessage } from "../src/worker/datasetPatch";
@@ -17,6 +17,12 @@ const prior: typeof import("../src/worker/datasetPatch") =
 const projection: typeof import("../src/worker/sessionProjection") =
   await import(`${root}/worker/sessionProjection.ts`);
 
+// The archived sender and its session operations must share the same
+// module instance. Otherwise the identity checks would miss every edit.
+const merged = process.env.EDIT_MERGED === "1";
+const priorOps: typeof currentOps | undefined = merged
+  ? await import(`${root}/storage/solveEdits.ts`) : undefined;
+
 const event = "3x3x3";
 const warmup = 10, rounds = 301;
 type Mode = "append" | "penalty" | "undo" | "split" | "batch";
@@ -24,35 +30,37 @@ type Rows = PersistedSolve[];
 
 // Reproduce the immutable operations in useSolveSessions at 65b37c2.
 function edit(old: boolean, mode: Mode, rows: Rows, solve: PersistedSolve, step: number) {
+  const { appendSolve, patchSolve, removeSolve } = old && priorOps ? priorOps : currentOps;
+  const legacy = old && !priorOps;
   const last = rows.length - 1;
   switch (mode) {
     case "batch":
-      return old ? [...[...rows, solve], solve] : appendSolve(appendSolve(rows, solve), solve);
+      return legacy ? [...[...rows, solve], solve] : appendSolve(appendSolve(rows, solve), solve);
     case "split":
-    case "append": return old ? [...rows, solve] : appendSolve(rows, solve);
-    case "undo": return old ? rows.filter((_, i) => i !== last) : removeSolve(rows, last);
+    case "append": return legacy ? [...rows, solve] : appendSolve(rows, solve);
+    case "undo": return legacy ? rows.filter((_, i) => i !== last) : removeSolve(rows, last);
     case "penalty": {
       const patch = { penalty: step % 2 ? "DNF" : "+2" };
-      return old ? rows.map((s, i) => i === last ? { ...s, ...patch } : s) : patchSolve(rows, last, patch);
+      return legacy ? rows.map((s, i) => i === last ? { ...s, ...patch } : s) : patchSolve(rows, last, patch);
     }
   }
 }
 
-function receiver(old: boolean, initial: Rows, fixed: Rows) {
+function receiver(old: boolean, initial: Rows, fixed: Rows[]) {
   const project = old ? projection.createSessionProjection() : createSessionProjection();
   const message = old ? prior.datasetMessage : datasetMessage;
   const core = createWorkerCore();
   const competitions: WorkerDataset["competitions"] = [];
   let before: WorkerDataset | null = null;
   let rows = initial;
-  const inactive = { id: "fixed", solves: { [event]: fixed } };
+  const inactive = fixed.map((part, i) => ({ id: String(i), solves: { [event]: part } }));
   const sender: number[] = [], total: number[] = [];
 
   function run(mode: Mode, solve: PersistedSolve, step: number) {
     const version = step + 1;
     const start = performance.now();
     if (step) rows = edit(old, mode, rows, solve, step);
-    const groups = project([{ id: "active", solves: { [event]: rows } }, inactive]);
+    const groups = project([{ id: "active", solves: { [event]: rows } }, ...inactive]);
     const next = { solvesByEvent: groups, competitions };
     const update = message(before, next, version);
     const sent = performance.now();
@@ -85,12 +93,13 @@ function percentiles(values: number[]) {
   return [0.5, 0.95, 0.99].map(q => (1000 * values[Math.ceil(values.length * q) - 1]).toFixed(2)).join("/");
 }
 
-function compare(count: number, mode: Mode) {
+function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1) {
   const data = history(count + warmup + rounds).map((s, i) => ({
     ...s, id: String(i), cubeDimension: event, localCreatedAt: i,
   }));
-  const offset = mode === "split" ? count / 2 : 0;
-  const fixed = data.slice(0, offset), initial = data.slice(offset, count);
+  const width = count / sessions;
+  const fixed = Array.from({ length: sessions - 1 }, (_, i) => data.slice(i * width, (i + 1) * width));
+  const initial = data.slice(count - width, count);
   const old = receiver(true, initial, fixed), current = receiver(false, initial, fixed);
   for (let step = 0; step <= warmup + rounds; step++) {
     const solve = data[count + step - 1];
@@ -105,7 +114,8 @@ function compare(count: number, mode: Mode) {
     }
   }
   const values = [old.sender, current.sender, old.total, current.total].map(percentiles);
-  process.stdout.write(`| ${count} ${mode} | ${values.join(" | ")} |\n`);
+  const label = merged ? `${count} / ${sessions} ${mode}` : `${count} ${mode}`;
+  process.stdout.write(`| ${label} | ${values.join(" | ")} |\n`);
 }
 
 // Run one sender per process for whole-process hardware counters. Check
@@ -141,9 +151,15 @@ if (process.env.EDIT_PROFILE) {
   profile(process.env.EDIT_PROFILE === "prior");
 } else {
   if (!createRecordStream()) throw Error("Solve edit benchmark requires the Wasm record kernels");
-  for (const count of [1000, 25000, 100000]) compare(count, "append");
-  compare(100000, "penalty");
-  compare(100000, "undo");
-  compare(100000, "split");
-  compare(100000, "batch");
+  if (merged) {
+    for (const count of [1000, 25000, 100000]) compare(count, "append", 2);
+    for (const sessions of [1, 10, 100]) compare(100000, "append", sessions);
+    for (const mode of ["penalty", "undo", "batch"] as const) compare(100000, mode, 2);
+  } else {
+    for (const count of [1000, 25000, 100000]) compare(count, "append");
+    compare(100000, "penalty");
+    compare(100000, "undo");
+    compare(100000, "split");
+    compare(100000, "batch");
+  }
 }

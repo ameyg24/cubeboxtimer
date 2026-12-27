@@ -50,6 +50,7 @@
     "benchmark:delivery": "vite-node scripts/deliveryBench.ts",
     "benchmark:projection": "vite-node scripts/projectionBench.ts",
     "benchmark:solve-edits": "sh scripts/solveEditBench.sh",
+    "benchmark:merged-edits": "sh scripts/solveEditBench.sh --merged",
     "profile:solve-edits": "sh scripts/solveEditBench.sh --profile",
     "profile:cpp": "sh cpp/profile.sh",
     "profile:records": "sh cpp/recordProfile.sh",

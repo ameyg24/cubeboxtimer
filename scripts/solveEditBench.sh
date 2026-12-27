@@ -2,7 +2,14 @@
 set -eu
 tmp=$(mktemp -d "$PWD/.edit-bench.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-git archive 65b37c243f9622d3c7a75fcac64b6401ba871408 src > "$tmp/source.tar"
+baseline=65b37c243f9622d3c7a75fcac64b6401ba871408
+case "${1:-}" in
+  --merged)
+    baseline=854e935f3016fe2d875cec83a08fd7558c3bb2e7
+    export EDIT_MERGED=1
+    shift ;;
+esac
+git archive "$baseline" src > "$tmp/source.tar"
 tar -xf "$tmp/source.tar" -C "$tmp"
 export EDIT_BASELINE="$tmp/src"
 case "${1:-}" in
@@ -20,5 +27,5 @@ case "${1:-}" in
         EDIT_PROFILE="$mode" /usr/bin/time -l vite-node scripts/solveEditBench.ts
       done
     done ;;
-  *) echo "usage: $0 [--profile]" >&2; exit 2 ;;
+  *) echo "usage: $0 [--merged] [--profile]" >&2; exit 2 ;;
 esac
