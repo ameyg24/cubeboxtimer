@@ -67,3 +67,21 @@ it("falls back on multiple changed segments and batched local edits", () => {
   check(both, next);
   check(next, project(twice, removeSolve(right, 0)), 4);
 });
+
+it("handles holes, empty segments and restored dense sessions", () => {
+  const project = view();
+  const sparse = new Array<PersistedSolve>(5);
+  sparse[3] = a;
+  const right = [b], added = appendSolve(right, c);
+  const initial = project(sparse, right);
+  const second = project(sparse, added);
+  check(initial, second);
+  expect(second).toStrictEqual([a, b, c]);
+  const dense = [a];
+  const third = project(dense, added);
+  check(second, third);
+  const next = appendSolve(added, a);
+  const fourth = project([], dense, [], next);
+  check(third, fourth, 3);
+  check(fourth, project([], next));
+});
