@@ -85,3 +85,17 @@ it("handles holes, empty segments and restored dense sessions", () => {
   check(third, fourth, 3);
   check(fourth, project([], next));
 });
+
+it("rescans reordered, replaced and removed sessions even with equal dimensions", () => {
+  const project = view();
+  const left = [a], middle = [b], right = [c];
+  const first = project(left, middle, right);
+  const next = appendSolve(middle, a);
+  const reordered = project(right, next, left);
+  check(first, reordered);
+  const replaced = project(right, [c, b], left);
+  check(reordered, replaced);
+  const removed = project(right, left);
+  check(replaced, removed);
+  check(removed, project(left, right, next));
+});
