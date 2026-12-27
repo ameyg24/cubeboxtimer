@@ -115,3 +115,14 @@ it("matches the canonical scan for insertions and deletions across repeated boun
     expect(changedRange(event, inserted, shorter, 0)?.remove).toBe(1);
   }
 });
+
+it("advances past identical rows across multiple boundaries without revisiting the prefix", () => {
+  const project = view();
+  const left = [b, a], middle = [a, a], right = [a, c];
+  const before = project(left, middle, right);
+  const after = project(appendSolve(left, a), middle, right);
+  check(before, after, 2);
+  expect(changedRange(event, before, after)).toStrictEqual({
+    event, start: 5, remove: 0, insert: [a],
+  });
+});
