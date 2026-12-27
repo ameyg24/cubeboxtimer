@@ -317,3 +317,14 @@ p50 / p95 / p99 in microseconds.
 | 100000 / 1 of 2 penalty | 227.00/343.92/1450.12 | 115.71/184.62/1213.54 | 2799.75/3981.29/4817.42 | 2636.00/3892.92/4877.54 |
 | 100000 / 1 of 2 undo | 231.83/1356.62/1895.42 | 119.63/250.21/2209.17 | 2528.00/3966.50/5585.58 | 2353.67/3659.71/5611.17 |
 | 100000 / 1 of 2 batch | 265.75/533.79/2941.50 | 208.37/452.33/2195.79 | 359.79/640.92/3052.25 | 302.54/588.13/2319.42 |
+
+For an append to the first of two sessions at 100,000 solves, median
+total time fell 33.3%, from 298.21 to 198.88 µs. A separate run measured
+311.79 to 208.79 µs. The one-session control barely changed. The sender
+still copies all merged rows, and a non-tail penalty or undo can force
+the worker to compare the chronological history again.
+
+The fourth slowest sample determines p99. Some tails grew, especially
+when appending to the sixth of ten sessions. That workload also showed a
+higher p99 on the repeat run. The data support a median improvement for
+multi-session appends, with no uniform tail-latency guarantee.
