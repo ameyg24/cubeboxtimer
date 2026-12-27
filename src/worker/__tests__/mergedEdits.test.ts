@@ -198,3 +198,17 @@ it("bounds membership changes without overlapping aliased outer segments", () =>
   expect(projectedEdges(removed, alias)).toEqual({ prefix: 3, suffix: 0 });
   check(removed, alias);
 });
+
+it("matches every ordered pair of small layouts with shared and distinct reference arrays", () => {
+  const choices = [[a], [a, b], [b, a], [a, b]];
+  const layouts = choices.flatMap(x => choices.flatMap(y =>
+    [[x, y], ...choices.map(z => [x, y, z])]));
+  for (const left of layouts) {
+    for (const right of layouts) {
+      const project = view();
+      const before = project(...left), after = project(...right);
+      const expected = changedRange(event, before, after.slice());
+      expect(changedRange(event, before, after)).toStrictEqual(expected);
+    }
+  }
+});
