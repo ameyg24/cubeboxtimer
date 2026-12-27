@@ -235,8 +235,9 @@ exclude React rendering, storage, browser scheduling and actual thread hops.
 
 Append extends the history. Penalty alternates DNF and +2 on the last solve.
 Undo removes the last solve. Split appends to the first of two equally sized
-sessions. Batch appends the same reference twice before sending. The last
-two workloads exercise the positional scan.
+sessions. Batch appends the same reference twice before sending. At the time of
+this measurement both used the full positional scan. The merged-session
+benchmark below isolates the later change.
 
 ### Local latency
 
@@ -277,3 +278,42 @@ on the same M4. Peak footprint uses MiB.
 These counters include Node and Vite startup, data generation, assertions
 and garbage collection. They exclude worker processing. The footprint
 covers the entire process and cannot isolate heap allocations per edit.
+
+## Merged session updates
+
+Run `npm ci` and `npm run benchmark:merged-edits`. The
+[runner](../../scripts/solveEditBench.sh) needs
+[854e935](https://github.com/ameyg24/cubeboxtimer/commit/854e935f3016fe2d875cec83a08fd7558c3bb2e7)
+in local Git history. It loads each sender with its own session helpers so
+the baseline retains its direct single-session optimization. Both sides
+use the same worker and C++/Wasm engine. This change affects TypeScript
+patch construction.
+
+The [benchmark](../../scripts/solveEditBench.ts) partitions seed-42 synthetic
+solves evenly. The active session holds the newest solves and can appear
+anywhere in the flattened view. Each label gives the starting solve count,
+active position and number of sessions. Penalty alternates DNF and +2 on
+the latest solve. Undo removes it. Batch appends the same reference twice.
+
+After ten warm-ups the harness measures 301 alternating pairs per workload.
+It checks patch offsets and sizes, compares every patch and record reply,
+and verifies the initial and final records against full TypeScript replay.
+Sender time covers the immutable edit, projection and patch construction.
+Total time ends after applying the cloned patch and cloning the record
+reply. This local Node 24.13.0 run on an Apple M4 excludes persistence,
+React rendering and actual thread scheduling. Cells show nearest-rank
+p50 / p95 / p99 in microseconds.
+
+| Solves / active session and edit | Prior sender | New sender | Prior total | New total |
+|---|---:|---:|---:|---:|
+| 1000 / 1 of 2 append | 4.62/6.83/10.75 | 3.54/6.29/10.50 | 43.92/53.25/60.04 | 42.92/53.12/69.21 |
+| 25000 / 1 of 2 append | 52.46/66.83/135.46 | 28.04/39.79/66.75 | 115.42/138.42/206.37 | 91.67/110.04/128.42 |
+| 100000 / 1 of 2 append | 204.08/263.71/1446.17 | 105.92/126.46/1356.17 | 298.21/360.58/1553.17 | 198.88/222.67/1454.12 |
+| 100000 / 1 of 1 append | 66.04/83.58/1036.42 | 66.79/82.13/175.12 | 127.25/150.21/1102.21 | 127.87/146.12/242.17 |
+| 100000 / 1 of 10 append | 170.00/229.50/674.54 | 69.54/110.13/1414.83 | 282.25/323.29/1401.75 | 182.12/210.87/1544.67 |
+| 100000 / 1 of 100 append | 183.83/212.92/1344.54 | 82.71/103.83/192.67 | 301.08/331.21/1474.58 | 200.54/221.83/312.71 |
+| 100000 / 2 of 2 append | 195.83/257.04/2524.33 | 106.08/141.50/1317.75 | 252.08/314.50/2593.62 | 162.71/201.08/1380.25 |
+| 100000 / 6 of 10 append | 171.96/206.33/309.54 | 73.21/89.50/1121.50 | 252.12/293.71/399.83 | 154.54/178.75/1209.92 |
+| 100000 / 1 of 2 penalty | 227.00/343.92/1450.12 | 115.71/184.62/1213.54 | 2799.75/3981.29/4817.42 | 2636.00/3892.92/4877.54 |
+| 100000 / 1 of 2 undo | 231.83/1356.62/1895.42 | 119.63/250.21/2209.17 | 2528.00/3966.50/5585.58 | 2353.67/3659.71/5611.17 |
+| 100000 / 1 of 2 batch | 265.75/533.79/2941.50 | 208.37/452.33/2195.79 | 359.79/640.92/3052.25 | 302.54/588.13/2319.42 |
