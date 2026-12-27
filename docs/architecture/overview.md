@@ -141,8 +141,10 @@ The cache retains four fields per solve plus one position per personal record.
 It references the worker's existing array and queues only bounded extra row
 references. A validated append of K solves takes O(K + P) amortized work for
 record updates and the detached response with P record events. For one
-dense session, the sender can locate a direct edit in constant time.
-Copying the immutable session array still takes O(N) for N solves.
+dense session, locating a tracked edit takes constant time plus any
+adjacent run of identical references. For S dense sessions, identifying
+the unchanged outer sessions takes O(S). Copying and merging immutable
+arrays still takes O(N) for N solves.
 
 A private event array can already contain the next version when the record
 cache sees a patch. The prior length is the sum of the committed prefix
@@ -548,13 +550,24 @@ or removal records just the parent token and edit index against the new
 array in a weak map. Tokens have no back pointers. Dropping a snapshot
 allows its array to be collected even while the next snapshot is live.
 
-The sender uses the index only when its actual previous array has the
-matching token. It infers the edit type from the length change. A repeated
-reference at the deletion boundary can move the first mismatch, so the
-sender falls back to scanning the shared prefix and suffix by identity.
-This scan also handles skipped renders, merged groups, rehydration and
-sparse imports. No tokens cross the worker boundary.
-[Compare direct and fallback workloads](worker-delivery.md#from-session-edits-to-record-replies).
+When merging dense sessions, the selector counts rows in the shared
+leading and trailing session arrays. For a single changed segment it
+also checks the local edit token. For instance, appending to the first
+of two 50,000-row arrays leaves 50,000 unchanged rows on each side.
+A batched change can still skip entire untouched neighboring sessions.
+
+A weak map associates those counts with the new merged array and a token
+for its exact parent. The sender checks the parent against the last
+dataset it actually sent. A skipped render, new owner or sparse import
+can cause a miss, which uses the original positional comparison. Neither
+tokens nor session metadata travel to the worker.
+
+The sender starts at the known prefix and compares row identities until
+the first mismatch. If the same row repeats across a session boundary,
+this walk can consume part of the known suffix. Clamping the suffix to
+the remaining rows preserves the original scan's replacement position.
+See the [layout tests](../../src/worker/__tests__/mergedEdits.test.ts)
+and [paired results](worker-delivery.md#merged-session-updates).
 
 Each event gets at most one contiguous replacement. This also handles a
 solve added in the middle of the flattened history. Duplicate IDs and
