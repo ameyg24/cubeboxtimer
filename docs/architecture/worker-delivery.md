@@ -328,3 +328,21 @@ The fourth slowest sample determines p99. Some tails grew, especially
 when appending to the sixth of ten sessions. That workload also showed a
 higher p99 on the repeat run. The data support a median improvement for
 multi-session appends, with no uniform tail-latency guarantee.
+
+### CPU and memory for two sessions
+
+Run `npm run profile:merged-edits` on macOS. Four pairs alternate process
+order under `/usr/bin/time -l`. Each process starts with two 50,000-solve
+sessions, appends 2,000 times to the first session, checks every patch
+and verifies the final arrays. Values are medians of four process totals
+per version, including Node startup, Vite, input generation, validation
+and garbage collection. The worker is excluded.
+
+| Version | Billion instructions retired | Billion cycles | Peak footprint (MiB) |
+|---|---:|---:|---:|
+| prior | 11.989 | 3.292 | 239.63 |
+| current | 6.830 | 2.449 | 246.50 |
+
+Retired instructions fell 43.0% and cycles fell 25.6%. Median peak
+process footprint rose slightly. These counters cannot isolate the
+memory cost of the weak map or measure individual allocations.
