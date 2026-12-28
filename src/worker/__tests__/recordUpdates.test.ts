@@ -490,3 +490,15 @@ it("resets the chronological cut after replacing sessions with a different order
   worker.edit(49, 1);
   worker.check();
 });
+
+it("admits one replacement in a full queue only after discounting the removed maximum", () => {
+  const input = newerFirst();
+  const worker = scenario(input);
+  const pending = Array.from({ length: MAX_PATCH_ROWS }, (_, i) => fresh(300 + i, 2000 + i));
+  worker.edit(150, 0, ...pending);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(149 + MAX_PATCH_ROWS, 1, fresh(300 + MAX_PATCH_ROWS, 0));
+  const result = worker.request();
+  expect(checked.mock.calls).toEqual([[0]]);
+  expect(result).toStrictEqual(full(input));
+});
