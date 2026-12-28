@@ -404,3 +404,22 @@ Single-session medians changed little and some p99 values increased.
 The fourth slowest sample sets p99, so a few pauses can move it. Even
 on a successful rewind, copying the session view and shifting rows on
 a middle deletion can still take linear time.
+
+### Process counters for corrections
+
+Run `npm run profile:corrections` on macOS. Four pairs of processes
+alternate order under `/usr/bin/time -l`. Each starts with 100,000
+synthetic solves across two sessions, changes the newest penalty 500
+times, then undoes 500 solves. The runner checks full replay at startup
+and after each phase. Each value is the median of four processes.
+
+| Version | Billion instructions retired | Billion cycles | Peak footprint (MiB) |
+|---|---:|---:|---:|
+| prior | 73.734 | 12.525 | 456.57 |
+| current | 11.959 | 3.411 | 347.48 |
+
+Retired instructions fell 83.8%, cycles fell 72.8% and peak footprint
+fell 23.9%. These process totals include Node and Vite startup, data
+generation, sender and worker code, validation and garbage collection.
+The footprint measures the entire process and cannot isolate allocations
+for one correction.
