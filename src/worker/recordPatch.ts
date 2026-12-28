@@ -54,9 +54,10 @@ export function advancePlan(
   // describes the prior version even when several patches precede a query.
   const length = plan.prefix + pending.length;
   if (length - change.remove + change.insert.length !== next.length) return false;
-  const tail = plan.ordered && change.start + change.remove === length;
+  const physicalTail = change.start + change.remove === length;
+  const orderedTail = plan.ordered && physicalTail;
   let cut = length;
-  if (tail) {
+  if (orderedTail) {
     cut = change.start;
   } else if (change.remove) {
     if (change.remove !== 1 || !removed) return false;
@@ -71,15 +72,15 @@ export function advancePlan(
   if (keep + change.insert.length > MAX_PATCH_ROWS) return false;
   const boundary = timeAt(plan, previous, cut - 1);
   // Only a physical tail write can follow an existing tie unambiguously.
-  const added = tail || change.remove
-    ? orderedBatch(change, boundary, change.start + change.remove === length)
+  const added = change.remove
+    ? orderedBatch(change, boundary, physicalTail)
     : chronologicalAppend(change, length, boundary);
   if (!added) return false;
 
   pending.length = keep;
   for (const solve of added) pending.push(solve);
   plan.prefix = prefix;
-  plan.ordered = tail;
+  plan.ordered = orderedTail;
   plan.rows = next;
   return true;
 }
