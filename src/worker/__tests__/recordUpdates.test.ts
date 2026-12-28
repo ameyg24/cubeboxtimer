@@ -411,3 +411,14 @@ it("coalesces a correction burst across pending and committed multi-session solv
   expect(result).toStrictEqual(full(input));
   worker.check();
 });
+
+it("rechecks a tied maximum even when the displaced timestamp matches the cached last solve", () => {
+  const input = newerFirst();
+  input[148] = { ...fresh(299, 3), id: "earlier-tie" };
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(148, 1, { ...input[148], millis: 0 });
+  const result = worker.request();
+  expect(checked).toHaveBeenCalledTimes(input.length);
+  expect(result).toStrictEqual(full(input));
+});
