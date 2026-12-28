@@ -117,6 +117,14 @@ may arrive between record queries. The C++ windows change only on a query.
 - Even for interleaved sessions, a new batch later than the current maximum
   time can append chronologically. A tie with that maximum is safe at the
   physical end. In the middle, stable sorting may change which solve wins.
+- A single removed solve can be the chronological last row even in the
+  middle of the flattened array. The worker checks that its timestamp
+  equals the maximum and strictly exceeds the second newest timestamp.
+  It reads those positions from the pending queue and committed prefix,
+  ignoring any earlier removals still awaiting a query. A match cuts one
+  chronological row. The replacement batch must follow the retained
+  history, with a tie at the boundary allowed only at the physical end.
+  The raw array remains marked unordered.
 - A metadata edit preserves the plan only if all four record fields still
   match at every replaced position. Other edits, backfills, nonfinite
   timestamps or excess pending work require full checking on the next query.
@@ -150,10 +158,12 @@ A private event array can already contain the next version when the record
 cache sees a patch. The prior length is the sum of the committed prefix
 length and pending count. The cache checks that applying the range to that
 length gives the observed new length before queueing a chronological update.
-For same-size changes, the old values come from the displaced rows or the
-detached prior array. This prevents a penalty edit from comparing equal to
-itself and lets review flags change without replaying the timeline.
-See [worker storage measurements](worker-delivery.md#private-worker-arrays).
+Old values come from the displaced rows or the detached prior array.
+This prevents a penalty edit from comparing equal to itself and lets
+review flags change without replaying the timeline. In-place truncation
+returns no displaced rows. If the array is unordered, that case needs
+the full check. See [worker storage measurements](worker-delivery.md#private-worker-arrays)
+and [correction benchmarks](worker-delivery.md#correcting-the-newest-solve).
 
 ### Competition performance prediction (`competitionPrediction.ts`)
 
