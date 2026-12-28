@@ -52,6 +52,7 @@
     "benchmark:solve-edits": "sh scripts/solveEditBench.sh",
     "benchmark:merged-edits": "sh scripts/solveEditBench.sh --merged",
     "benchmark:corrections": "sh scripts/solveEditBench.sh --corrections",
+    "profile:corrections": "sh scripts/solveEditBench.sh --corrections --profile",
     "profile:solve-edits": "sh scripts/solveEditBench.sh --profile",
     "profile:merged-edits": "sh scripts/solveEditBench.sh --merged --profile",
     "profile:cpp": "sh cpp/profile.sh",

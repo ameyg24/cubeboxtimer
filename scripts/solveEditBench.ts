@@ -166,8 +166,27 @@ function profile(old: boolean) {
   process.stdout.write(steps + " appends verified\n");
 }
 
+// Include startup, both session arrays, message handling and the record
+// query in each process. Replay at the phase boundaries checks the trace.
+function profileCorrections(old: boolean) {
+  const data = history(100000).map((s, i) => ({
+    ...s, id: String(i), cubeDimension: event, localCreatedAt: i,
+  }));
+  const worker = receiver(old, data.slice(50000), [data.slice(0, 50000)], 0);
+  for (let step = 0; step <= 1000; step++) {
+    const mode = step <= 500 ? "penalty" : "undo";
+    const { rows, result } = worker.run(mode, data[0], step);
+    if (step % 500 === 0) {
+      deepStrictEqual(result.results.recordHistory, computeRecordHistory(toChronological(rows as TimedSolve[])));
+    }
+  }
+  process.stdout.write("500 corrections and 500 undos verified\n");
+}
+
 if (process.env.EDIT_PROFILE) {
-  profile(process.env.EDIT_PROFILE === "prior");
+  const old = process.env.EDIT_PROFILE === "prior";
+  if (corrections) profileCorrections(old);
+  else profile(old);
 } else {
   if (!createRecordStream()) throw Error("Solve edit benchmark requires the Wasm record kernels");
   if (corrections) {
