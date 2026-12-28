@@ -108,3 +108,13 @@ it("rejects ambiguous, absent and stale displaced timestamps without consuming t
     expect(plan).toStrictEqual(snapshot);
   }
 });
+
+it.each([0, 1, 2])("rejects a maximum tied across %i pending rows", queued => {
+  const all = insert(0, 1, 2, 4, 4).insert;
+  const rows = [all[2], all[3], all[0], all[1]];
+  const previous = all.slice(0, 4 - queued);
+  const plan: RecordPlan = { rows, ordered: false, prefix: previous.length, pending: all.slice(previous.length) };
+  const snapshot = structuredClone(plan);
+  expect(advancePlan(plan, { ...insert(0), remove: 1 }, rows.slice(1), previous, rows[0])).toBe(false);
+  expect(plan).toStrictEqual(snapshot);
+});
