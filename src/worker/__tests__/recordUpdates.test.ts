@@ -395,3 +395,19 @@ it("undoes successive physical middle rows without rechecking retained durations
     expect(result).toEqual(full(input));
   }
 });
+
+it("coalesces a correction burst across pending and committed multi-session solves", () => {
+  const input = newerFirst();
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(150, 0, fresh(300, 30), fresh(301, 20));
+  worker.edit(151, 1, fresh(302, 10));
+  worker.edit(151, 1);
+  worker.edit(150, 1);
+  worker.edit(149, 1, { ...input[149], penalty: "DNF" });
+  worker.edit(150, 0, fresh(303, 2));
+  const result = worker.request();
+  expect(checked.mock.calls).toEqual([[30], [20], [10], [1], [2]]);
+  expect(result).toStrictEqual(full(input));
+  worker.check();
+});
