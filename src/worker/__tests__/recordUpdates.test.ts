@@ -463,3 +463,17 @@ it("matches replay for seeded newest-solve corrections at varying physical posit
   }
   worker.check();
 });
+
+it("revalidates a fractional replacement and resumes once it is corrected", () => {
+  const input = newerFirst();
+  const worker = scenario(input);
+  worker.edit(149, 1, fresh(299, 1.5));
+  worker.check();
+  worker.edit(149, 1, fresh(299, 10));
+  worker.check();
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(149, 1, fresh(299, 1));
+  const result = worker.request();
+  expect(checked.mock.calls).toEqual([[1]]);
+  expect(result).toStrictEqual(full(input));
+});
