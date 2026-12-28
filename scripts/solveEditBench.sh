@@ -4,6 +4,10 @@ tmp=$(mktemp -d "$PWD/.edit-bench.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 baseline=65b37c243f9622d3c7a75fcac64b6401ba871408
 case "${1:-}" in
+  --corrections)
+    baseline=966f8046a11d3d53d885a12128fe44b5f9536627
+    export EDIT_MERGED=1 EDIT_CORRECTIONS=1
+    shift ;;
   --merged)
     baseline=854e935f3016fe2d875cec83a08fd7558c3bb2e7
     export EDIT_MERGED=1
@@ -27,5 +31,5 @@ case "${1:-}" in
         EDIT_PROFILE="$mode" /usr/bin/time -l vite-node scripts/solveEditBench.ts
       done
     done ;;
-  *) echo "usage: $0 [--merged] [--profile]" >&2; exit 2 ;;
+  *) echo "usage: $0 [--merged|--corrections] [--profile]" >&2; exit 2 ;;
 esac

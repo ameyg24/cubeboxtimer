@@ -23,6 +23,11 @@ const merged = process.env.EDIT_MERGED === "1";
 const priorOps: typeof currentOps | undefined = merged
   ? await import(`${root}/storage/solveEdits.ts`) : undefined;
 
+// Earlier sender-only comparisons deliberately share the current core.
+const corrections = process.env.EDIT_CORRECTIONS === "1";
+const oldWorker: typeof import("../src/worker/analyticsWorkerCore") | undefined = corrections
+  ? await import(`${root}/worker/analyticsWorkerCore.ts`) : undefined;
+
 const event = "3x3x3";
 const warmup = 10, rounds = 301;
 type Mode = "append" | "penalty" | "undo" | "split" | "batch";
@@ -49,7 +54,7 @@ function edit(old: boolean, mode: Mode, rows: Rows, solve: PersistedSolve, step:
 function receiver(old: boolean, initial: Rows, fixed: Rows[], position: number) {
   const project = old ? projection.createSessionProjection() : createSessionProjection();
   const message = old ? prior.datasetMessage : datasetMessage;
-  const core = createWorkerCore();
+  const core = old && oldWorker ? oldWorker.createWorkerCore() : createWorkerCore();
   const competitions: WorkerDataset["competitions"] = [];
   let before: WorkerDataset | null = null;
   let rows = initial;
@@ -159,7 +164,14 @@ if (process.env.EDIT_PROFILE) {
   profile(process.env.EDIT_PROFILE === "prior");
 } else {
   if (!createRecordStream()) throw Error("Solve edit benchmark requires the Wasm record kernels");
-  if (merged) {
+  if (corrections) {
+    for (const mode of ["penalty", "undo"] as const) {
+      for (const count of [2000, 25000, 100000]) compare(count, mode, 2);
+    }
+    compare(100000, "append", 2);
+    compare(100000, "penalty", 1);
+    compare(100000, "undo", 1);
+  } else if (merged) {
     for (const count of [1000, 25000, 100000]) compare(count, "append", 2);
     for (const sessions of [1, 10, 100]) compare(100000, "append", sessions);
     compare(100000, "append", 2, 1);
