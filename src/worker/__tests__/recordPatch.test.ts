@@ -135,3 +135,13 @@ it("requires the replacement batch to follow the retained boundary before commit
   expect(advancePlan(plan, change, [rows[0], ...change.insert, ...previous], previous, rows[1])).toBe(true);
   expect(plan.pending.map(row => row.localCreatedAt)).toEqual([4, 6, 6]);
 });
+
+it("does not consume queued history when removing more than one interleaved row", () => {
+  const previous = insert(0, 1, 2, 3, 4).insert;
+  const rows = [previous[3], previous[2], previous[0], previous[1]];
+  const plan: RecordPlan = { rows, prefix: 4, ordered: false, pending: [] };
+  const snapshot = structuredClone(plan);
+  const change = { ...insert(0), remove: 2 };
+  expect(advancePlan(plan, change, rows.slice(2), previous, rows[0])).toBe(false);
+  expect(plan).toStrictEqual(snapshot);
+});
