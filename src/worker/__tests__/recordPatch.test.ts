@@ -70,3 +70,15 @@ it("truncates a queued suffix through the committed boundary after shrinking in 
   expect(plan.pending).toEqual(change.insert);
   expect(plan.ordered).toBe(true);
 });
+
+it("rewinds the chronological end instead of the physical splice index", () => {
+  const previous = insert(0, 1, 2, 3, 4).insert;
+  const rows = [previous[2], previous[3], previous[0], previous[1]];
+  const plan: RecordPlan = { rows, prefix: 4, ordered: false, pending: [] };
+  const change = { ...insert(1, 4), remove: 1 };
+  const [removed] = rows.splice(1, 1, ...change.insert);
+  expect(advancePlan(plan, change, rows, previous, removed)).toBe(true);
+  expect(plan.prefix).toBe(3);
+  expect(plan.pending).toStrictEqual(change.insert);
+  expect(plan.ordered).toBe(false);
+});
