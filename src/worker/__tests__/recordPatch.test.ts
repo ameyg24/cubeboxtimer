@@ -96,3 +96,15 @@ it("uses the logical maximum after successive undos without a query", () => {
   }
   expect(previous).toHaveLength(5);
 });
+
+it("rejects ambiguous, absent and stale displaced timestamps without consuming the queue", () => {
+  for (const removed of [undefined, {}, { localCreatedAt: 3 }, { localCreatedAt: NaN }]) {
+    const previous = insert(0, 1, 2, 3).insert;
+    const pending = insert(0, 4).insert;
+    const rows = [...pending, ...previous];
+    const plan: RecordPlan = { rows, ordered: false, prefix: 3, pending };
+    const snapshot = structuredClone(plan);
+    expect(advancePlan(plan, { ...insert(0), remove: 1 }, previous, previous, removed)).toBe(false);
+    expect(plan).toStrictEqual(snapshot);
+  }
+});
