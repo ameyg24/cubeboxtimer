@@ -502,3 +502,18 @@ it("admits one replacement in a full queue only after discounting the removed ma
   expect(checked.mock.calls).toEqual([[0]]);
   expect(result).toStrictEqual(full(input));
 });
+
+it("does not reuse a removed maximum across a rejected patch and a multi-event retry", () => {
+  const input = newerFirst();
+  const worker = scenario(input);
+  worker.edit(149, 1, fresh(400, 3));
+  const replacement = fresh(401, 2);
+  const edit = { event: "A", start: 149, remove: 1, insert: [replacement] };
+  expect(worker.patch([edit, { event: "B", start: 99, remove: 1, insert: [] }]))
+    .toMatchObject({ type: "error", datasetVersion: 2 });
+  worker.check();
+  const checked = vi.spyOn(wasm, "canStream");
+  const result = worker.patch([edit, { event: "B", start: 0, remove: 0, insert: [fresh(10)] }]);
+  expect(result).toMatchObject({ type: "result", datasetVersion: 3 });
+  expect(checked.mock.calls).toEqual([[2]]);
+});
