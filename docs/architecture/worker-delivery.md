@@ -392,3 +392,15 @@ It excludes React rendering, persistence and cross-thread scheduling.
 | 100000 / 1 of 1 penalty | 6.79/8.71/11.54 | 6.71/8.62/12.42 | 126.00/201.87/1059.25 | 127.17/189.04/631.37 |
 | 100000 / 1 of 1 undo | 9.29/17.96/40.96 | 9.21/17.62/45.92 | 128.58/197.00/587.00 | 127.83/387.87/1103.96 |
 | 100000 / 1 of 2 penalty tied | 2135.08/2892.08/4379.87 | 2187.08/2695.62/4377.79 | 2322.00/3378.12/4625.46 | 2373.75/3997.46/5812.67 |
+
+At 100,000 solves across two sessions, median total penalty time fell
+92.0% from 2294.00 to 183.42 µs. Undo fell 90.4% from 2220.33 to 212.42 µs.
+A separate run measured 2219.67 to 180.25 µs for penalties and
+2308.08 to 218.79 µs for undo.
+
+The worker still falls back to a stable sort for a tied maximum. That
+control was slightly slower here, as was the median two-session append.
+Single-session medians changed little and some p99 values increased.
+The fourth slowest sample sets p99, so a few pauses can move it. Even
+on a successful rewind, copying the session view and shifting rows on
+a middle deletion can still take linear time.
