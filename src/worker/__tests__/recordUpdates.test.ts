@@ -383,3 +383,15 @@ it("checks only the corrected row on first write and on repeated in-place edits"
     checked.mockClear();
   }
 });
+
+it("undoes successive physical middle rows without rechecking retained durations", () => {
+  const input = newerFirst();
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  for (let i = 149; i >= 140; i--) {
+    worker.edit(i, 1);
+    const result = worker.request();
+    expect(checked).not.toHaveBeenCalled();
+    expect(result).toEqual(full(input));
+  }
+});
