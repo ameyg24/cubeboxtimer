@@ -108,9 +108,9 @@ function percentiles(values: number[]) {
   return [0.5, 0.95, 0.99].map(q => (1000 * values[Math.ceil(values.length * q) - 1]).toFixed(2)).join("/");
 }
 
-function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1, position = 0) {
+function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1, position = 0, tied = false) {
   const data = history(count + warmup + rounds).map((s, i) => ({
-    ...s, id: String(i), cubeDimension: event, localCreatedAt: i,
+    ...s, id: String(i), cubeDimension: event, localCreatedAt: tied ? Math.floor(i / 2) : i,
   }));
   const width = count / sessions;
   const fixed = Array.from({ length: sessions - 1 }, (_, i) => data.slice(i * width, (i + 1) * width));
@@ -130,7 +130,7 @@ function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1,
   }
   const phase = corrections ? "query" : "sender";
   const values = [old[phase], current[phase], old.total, current.total].map(percentiles);
-  const label = merged ? `${count} / ${position + 1} of ${sessions} ${mode}` : `${count} ${mode}`;
+  const label = merged ? `${count} / ${position + 1} of ${sessions} ${mode}${tied ? " tied" : ""}` : `${count} ${mode}`;
   process.stdout.write(`| ${label} | ${values.join(" | ")} |\n`);
 }
 
@@ -177,6 +177,7 @@ if (process.env.EDIT_PROFILE) {
     compare(100000, "append", 2);
     compare(100000, "penalty", 1);
     compare(100000, "undo", 1);
+    compare(100000, "penalty", 2, 0, true);
   } else if (merged) {
     for (const count of [1000, 25000, 100000]) compare(count, "append", 2);
     for (const sessions of [1, 10, 100]) compare(100000, "append", sessions);
