@@ -346,3 +346,49 @@ and garbage collection. The worker is excluded.
 Retired instructions fell 43.0% and cycles fell 25.6%. Median peak
 process footprint rose slightly. These counters cannot isolate the
 memory cost of the weak map or measure individual allocations.
+
+## Correcting the newest solve
+
+A user can change a penalty or undo the latest solve in the first session
+even when older sessions follow it. Previously the worker sorted the
+history again to find the chronological position. It now checks the
+displaced solve against the two latest timestamps. If the timestamp
+uniquely identifies the newest solve, the worker rewinds the existing
+C++/Wasm stream by one solve. The TypeScript worker changed in this
+experiment. Both versions use the same Wasm binary.
+
+Run `npm ci` and `npm run benchmark:corrections` with
+[966f804](https://github.com/ameyg24/cubeboxtimer/commit/966f8046a11d3d53d885a12128fe44b5f9536627)
+available in local Git history. The [runner](../../scripts/solveEditBench.sh)
+loads the prior worker and sender from that revision.
+The [benchmark](../../scripts/solveEditBench.ts) alternates execution order
+for 301 measured pairs after ten warm-ups. It checks patch positions and
+sizes, compares every patch and reply, and compares initial and final
+records with full chronological TypeScript replay outside the timers.
+
+The first session contains the newest half of the seed-42 synthetic solves
+in two-session cases. Penalty alternates DNF and +2 on its last solve.
+Undo removes successive solves there. The tied control gives adjacent
+pairs the same timestamp. Single-session edits and two-session appends
+already used incremental updates.
+
+### Paired correction latency
+
+Local Apple M4, Node 24.13.0. Values are nearest-rank p50 / p95 / p99 in
+microseconds. Query measures the worker's record request alone. Total
+starts before copying the immutable session array and ends after cloning
+the record reply. It includes projection, patching and query execution.
+It excludes React rendering, persistence and cross-thread scheduling.
+
+| Starting solves / active session and edit | Prior query | New query | Prior total | New total |
+|---|---:|---:|---:|---:|
+| 2000 / 1 of 2 penalty | 49.13/65.67/90.46 | 8.04/15.13/23.00 | 93.62/115.58/141.62 | 51.12/72.04/104.25 |
+| 25000 / 1 of 2 penalty | 511.83/599.75/1549.92 | 10.54/17.04/21.00 | 594.08/705.46/1862.04 | 92.21/125.04/175.71 |
+| 100000 / 1 of 2 penalty | 2117.46/3632.08/4718.17 | 12.88/27.12/73.29 | 2294.00/4083.62/5151.04 | 183.42/295.17/2637.04 |
+| 2000 / 1 of 2 undo | 50.63/57.04/63.00 | 10.29/14.21/19.46 | 92.29/102.29/133.25 | 51.83/62.04/80.75 |
+| 25000 / 1 of 2 undo | 511.62/696.83/1016.46 | 10.25/16.75/24.08 | 615.79/893.79/2298.21 | 104.08/180.21/373.71 |
+| 100000 / 1 of 2 undo | 2010.71/2455.87/3767.62 | 11.58/18.00/22.63 | 2220.33/3581.50/4742.25 | 212.42/294.92/1743.00 |
+| 100000 / 1 of 2 append | 3.21/4.33/7.42 | 2.54/3.42/4.67 | 192.21/271.71/1289.21 | 196.63/223.67/1444.92 |
+| 100000 / 1 of 1 penalty | 6.79/8.71/11.54 | 6.71/8.62/12.42 | 126.00/201.87/1059.25 | 127.17/189.04/631.37 |
+| 100000 / 1 of 1 undo | 9.29/17.96/40.96 | 9.21/17.62/45.92 | 128.58/197.00/587.00 | 127.83/387.87/1103.96 |
+| 100000 / 1 of 2 penalty tied | 2135.08/2892.08/4379.87 | 2187.08/2695.62/4377.79 | 2322.00/3378.12/4625.46 | 2373.75/3997.46/5812.67 |
