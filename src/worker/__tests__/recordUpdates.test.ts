@@ -422,3 +422,15 @@ it("rechecks a tied maximum even when the displaced timestamp matches the cached
   expect(checked).toHaveBeenCalledTimes(input.length);
   expect(result).toStrictEqual(full(input));
 });
+
+it("does not mistake a backdated replacement for a newest solve or leak an old PB", () => {
+  const input = newerFirst();
+  const worker = scenario(input);
+  worker.edit(149, 1, fresh(299, 4));
+  worker.edit(149, 1, { ...fresh(5, 2), id: "backfill" });
+  worker.check();
+  worker.edit(149, 1, { ...fresh(400, 1), id: "promoted" });
+  worker.check();
+  worker.edit(149, 1);
+  worker.check();
+});
