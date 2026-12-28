@@ -35,11 +35,19 @@ export interface RecordPlan {
   pending: TimedSolve[];
 }
 
-// For an ordered suffix replacement the raw offset is also a chronological
-// offset. Keep any queued rows before it, then validate only the new suffix.
-// Never use a raw removal offset after a session-order inversion.
+// The committed array may still include rows logically removed by earlier
+// patches. Read the end of the live sequence, including unqueried appends.
+function timeAt(plan: RecordPlan, previous: TimedSolve[], index: number): number {
+  if (index < 0) return -Infinity;
+  const row = index < plan.prefix ? previous[index] : plan.pending[index - plan.prefix];
+  return row.localCreatedAt ?? 0;
+}
+
+// A removed row with the unique maximum timestamp is the last chronological
+// solve regardless of its raw position. Ties need stable session order.
 export function advancePlan(
-  plan: RecordPlan, change: SolveChange, next: TimedSolve[], previous: TimedSolve[]
+  plan: RecordPlan, change: SolveChange, next: TimedSolve[], previous: TimedSolve[],
+  removed?: Pick<TimedSolve, "localCreatedAt">
 ): boolean {
   const { pending } = plan;
   // The worker may already have resized its private array. This invariant
@@ -47,15 +55,25 @@ export function advancePlan(
   const length = plan.prefix + pending.length;
   if (length - change.remove + change.insert.length !== next.length) return false;
   const tail = plan.ordered && change.start + change.remove === length;
-  const prefix = tail ? Math.min(plan.prefix, change.start) : plan.prefix;
-  const keep = tail ? change.start - prefix : pending.length;
-  if (keep + change.insert.length > MAX_PATCH_ROWS) return false;
+  let cut = length;
+  if (tail) {
+    cut = change.start;
+  } else if (change.remove) {
+    if (change.remove !== 1 || !removed) return false;
+    const latest = timeAt(plan, previous, length - 1);
+    if ((removed.localCreatedAt ?? 0) !== latest ||
+        timeAt(plan, previous, length - 2) >= latest) return false;
+    cut = length - 1;
+  }
 
-  const last = pending[keep - 1] ?? previous[prefix - 1];
-  const latest = last ? last.localCreatedAt ?? 0 : -Infinity;
-  const added = tail
-    ? orderedBatch(change, latest, true)
-    : chronologicalAppend(change, length, latest);
+  const prefix = Math.min(plan.prefix, cut);
+  const keep = cut - prefix;
+  if (keep + change.insert.length > MAX_PATCH_ROWS) return false;
+  const boundary = timeAt(plan, previous, cut - 1);
+  // Only a physical tail write can follow an existing tie unambiguously.
+  const added = tail || change.remove
+    ? orderedBatch(change, boundary, change.start + change.remove === length)
+    : chronologicalAppend(change, length, boundary);
   if (!added) return false;
 
   pending.length = keep;
