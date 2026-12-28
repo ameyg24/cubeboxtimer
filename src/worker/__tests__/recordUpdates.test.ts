@@ -446,3 +446,20 @@ it("falls back safely when private tail truncation supplies no displaced row", (
   expect(checked).toHaveBeenCalledTimes(input.length);
   expect(result).toStrictEqual(full(input));
 });
+
+it("matches replay for seeded newest-solve corrections at varying physical positions", () => {
+  const input = newerFirst();
+  const worker = scenario(input);
+  for (const [i, sample] of history(180).entries()) {
+    const index = sample.millis % input.length;
+    const solve = { ...fresh(500 + i), ...sample, id: String(i % 5) };
+    worker.edit(index, 0, solve);
+    const penalty = i % 2 === 0 ? "+2" : "DNF";
+    worker.edit(index, 1, { ...solve, penalty });
+    if (i % 3 === 0) worker.edit(index, 1);
+    if (i % 5 === 0) worker.edit(0, 0, { ...solve, millis: 2 });
+    if (i % 7 === 0) worker.edit(index, 1, { ...solve, localCreatedAt: 0 });
+    if (i % 4 === 0) worker.check();
+  }
+  worker.check();
+});
