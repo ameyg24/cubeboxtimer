@@ -364,3 +364,22 @@ it("preserves the pending queue after a rejected update to another session", () 
   worker.edit(302, 0, fresh(302, 2));
   worker.check();
 });
+
+function newerFirst() {
+  const input = rows();
+  input[299] = fresh(299);
+  return input.slice(150).concat(input.slice(0, 150));
+}
+
+it("checks only the corrected row on first write and on repeated in-place edits", () => {
+  const input = newerFirst();
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  for (const penalty of ["DNF", "+2", null] as const) {
+    worker.edit(149, 1, { ...input[149], penalty });
+    const result = worker.request();
+    expect(checked.mock.calls).toEqual([[1]]);
+    expect(result).toEqual(full(input));
+    checked.mockClear();
+  }
+});
