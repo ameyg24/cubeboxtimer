@@ -145,3 +145,12 @@ it("does not consume queued history when removing more than one interleaved row"
   expect(advancePlan(plan, change, rows.slice(2), previous, rows[0])).toBe(false);
   expect(plan).toStrictEqual(snapshot);
 });
+
+it("treats an absent timestamp as zero when all other timestamps are negative", () => {
+  const previous = insert(0, -3, -2, -1, 0).insert;
+  const rows = [previous[3], ...previous.slice(0, 3)];
+  const plan: RecordPlan = { rows, ordered: false, prefix: 4, pending: [] };
+  const next = rows.slice(1);
+  expect(advancePlan(plan, { ...insert(0), remove: 1 }, next, previous, {})).toBe(true);
+  expect(plan.prefix).toBe(3);
+});
