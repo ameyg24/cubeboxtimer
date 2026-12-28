@@ -477,3 +477,16 @@ it("revalidates a fractional replacement and resumes once it is corrected", () =
   expect(checked.mock.calls).toEqual([[1]]);
   expect(result).toStrictEqual(full(input));
 });
+
+it("resets the chronological cut after replacing sessions with a different ordering", () => {
+  const input = newerFirst();
+  const worker = scenario(input);
+  worker.edit(149, 1, fresh(400, 2));
+  const restored = input.slice(100).concat(input.slice(0, 100));
+  worker.initialize(restored);
+  worker.check();
+  worker.edit(149, 1, fresh(120, 1));
+  worker.check();
+  worker.edit(49, 1);
+  worker.check();
+});
