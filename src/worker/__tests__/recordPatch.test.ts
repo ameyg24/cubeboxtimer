@@ -118,3 +118,20 @@ it.each([0, 1, 2])("rejects a maximum tied across %i pending rows", queued => {
   expect(advancePlan(plan, { ...insert(0), remove: 1 }, rows.slice(1), previous, rows[0])).toBe(false);
   expect(plan).toStrictEqual(snapshot);
 });
+
+it("requires the replacement batch to follow the retained boundary before committing", () => {
+  const previous = insert(0, 1, 2, 3).insert;
+  const pending = insert(0, 4, 5).insert;
+  const rows = [...pending, ...previous];
+  const plan: RecordPlan = { rows, ordered: false, prefix: 3, pending };
+  const snapshot = structuredClone(plan);
+  for (const times of [[3], [4], [6, 5], [6, Infinity], [6, NaN]]) {
+    const change = { ...insert(1, ...times), remove: 1 };
+    const next = [rows[0], ...change.insert, ...previous];
+    expect(advancePlan(plan, change, next, previous, rows[1])).toBe(false);
+    expect(plan).toStrictEqual(snapshot);
+  }
+  const change = { ...insert(1, 6, 6), remove: 1 };
+  expect(advancePlan(plan, change, [rows[0], ...change.insert, ...previous], previous, rows[1])).toBe(true);
+  expect(plan.pending.map(row => row.localCreatedAt)).toEqual([4, 6, 6]);
+});
