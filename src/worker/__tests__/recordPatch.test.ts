@@ -82,3 +82,17 @@ it("rewinds the chronological end instead of the physical splice index", () => {
   expect(plan.pending).toStrictEqual(change.insert);
   expect(plan.ordered).toBe(false);
 });
+
+it("uses the logical maximum after successive undos without a query", () => {
+  const previous = insert(0, 1, 2, 3, 4, 5).insert;
+  const rows = [previous[2], previous[3], previous[4], previous[0], previous[1]];
+  const plan: RecordPlan = { rows, prefix: 5, ordered: false, pending: [] };
+  for (const index of [2, 1, 0]) {
+    const [removed] = rows.splice(index, 1);
+    const change = { ...insert(index), remove: 1 };
+    expect(advancePlan(plan, change, rows, previous, removed)).toBe(true);
+    expect(plan.prefix).toBe(rows.length);
+    expect(plan.pending).toEqual([]);
+  }
+  expect(previous).toHaveLength(5);
+});
