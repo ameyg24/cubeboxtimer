@@ -434,3 +434,15 @@ it("does not mistake a backdated replacement for a newest solve or leak an old P
   worker.edit(149, 1);
   worker.check();
 });
+
+it("falls back safely when private tail truncation supplies no displaced row", () => {
+  const input = newerFirst();
+  const worker = scenario(input);
+  worker.edit(300, 0, fresh(400, 0));
+  worker.check();
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(300, 1);
+  const result = worker.request();
+  expect(checked).toHaveBeenCalledTimes(input.length);
+  expect(result).toStrictEqual(full(input));
+});
