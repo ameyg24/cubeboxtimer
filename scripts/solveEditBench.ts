@@ -61,7 +61,7 @@ function receiver(old: boolean, initial: Rows, fixed: Rows[], position: number) 
   const inactive = fixed.map((part, i) => ({ id: String(i), solves: { [event]: part } }));
   const offset = fixed.slice(0, position).reduce((n, part) => n + part.length, 0);
   const prefix = inactive.slice(0, position), suffix = inactive.slice(position);
-  const sender: number[] = [], total: number[] = [];
+  const sender: number[] = [], query: number[] = [], total: number[] = [];
 
   function run(mode: Mode, solve: PersistedSolve, step: number) {
     const version = step + 1;
@@ -72,14 +72,19 @@ function receiver(old: boolean, initial: Rows, fixed: Rows[], position: number) 
     const update = message(before, next, version);
     const sent = performance.now();
     const ack = core.handle(structuredClone(update));
-    const result = structuredClone(core.handle(structuredClone({
+    const request = structuredClone({
       protocolVersion: PROTOCOL_VERSION, type: "compute", requestId: version,
       datasetVersion: version, event, nodes: ["recordHistory"], now: 0,
-    })));
+    });
+    const ready = performance.now();
+    const response = core.handle(request);
+    const computed = performance.now();
+    const result = structuredClone(response);
     const end = performance.now();
     before = next;
     if (step > warmup) {
       sender.push(sent - start);
+      query.push(computed - ready);
       total.push(end - start);
     }
     if (ack.type !== "result" || ack.datasetVersion !== version ||
@@ -95,7 +100,7 @@ function receiver(old: boolean, initial: Rows, fixed: Rows[], position: number) 
     }
     return { update, result, rows: groups[event] };
   }
-  return { run, sender, total };
+  return { run, sender, query, total };
 }
 
 function percentiles(values: number[]) {
@@ -123,7 +128,8 @@ function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1,
       deepStrictEqual(a.result.results.recordHistory, computeRecordHistory(toChronological(a.rows as TimedSolve[])));
     }
   }
-  const values = [old.sender, current.sender, old.total, current.total].map(percentiles);
+  const phase = corrections ? "query" : "sender";
+  const values = [old[phase], current[phase], old.total, current.total].map(percentiles);
   const label = merged ? `${count} / ${position + 1} of ${sessions} ${mode}` : `${count} ${mode}`;
   process.stdout.write(`| ${label} | ${values.join(" | ")} |\n`);
 }
