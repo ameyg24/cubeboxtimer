@@ -52,6 +52,12 @@ locating edits. For an append to the first session at 100,000 synthetic
 solves, median time through the record reply fell from **298.21 µs to 198.88 µs**
 in Node. [Compare session layouts, CPU use and memory](docs/architecture/worker-delivery.md#merged-session-updates).
 
+When a timestamp uniquely identifies the newest solve, the worker can
+rewind the C++/Wasm record stream even if older sessions follow it.
+With 100,000 synthetic solves across two sessions in Node, median time
+through the record reply fell **92.0% for penalty edits** and **90.4% for undo**.
+[Compare the paired runs and tied-timestamp fallback](docs/architecture/worker-delivery.md#correcting-the-newest-solve).
+
 ## Features
 
 - **WCA-style timer** - start and stop with the spacebar or a tap, with a visual countdown.
@@ -144,6 +150,8 @@ The app is served at http://localhost:5173 (or the port shown in your terminal).
 | `npm run benchmark:kernel` | Compare current and prior Wasm results and replay percentiles |
 | `npm run profile:cpp` | Measure process counters for the prior array, updated array and AVL tree |
 | `npm run benchmark:worker-buffers` | Measure worker array reuse, first writes and record update latency |
+| `npm run benchmark:corrections` | Compare record query and total latency for penalties and undo |
+| `npm run profile:corrections` | Profile whole-process CPU and peak memory on macOS during corrections |
 | `npm run benchmark:merged-edits` | Measure updates across session counts and active positions |
 | `npm run profile:merged-edits` | Profile two-session appends with macOS hardware counters |
 | `npm run benchmark:solve-edits` | Time immutable appends, penalties and undo through the record response |
