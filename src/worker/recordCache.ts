@@ -102,17 +102,20 @@ export function createRecordCache() {
     const next = groups[event] as TimedSolve[];
     // In-place replacement has already overwritten the old positions.
     // Compare the displaced rows, never the new input against itself.
+    const reused = tracked.rows === next;
+    const before = reused ? displaced : tracked.rows;
+    const offset = reused ? 0 : change.start;
     if (change.remove === change.insert.length) {
-      const reused = tracked.rows === next;
-      const before = reused ? displaced : tracked.rows;
-      const offset = reused ? 0 : change.start;
       if (before && change.insert.every((row, i) =>
         sameRecordInput(before[offset + i] as TimedSolve, row as TimedSolve))) {
         tracked.rows = next;
         return;
       }
     }
-    if (!advancePlan(tracked, change, next, previous)) tracked = null;
+    // Never take evidence from the new row. Tail truncation may supply no
+    // displaced data, in which case an unordered removal falls back safely.
+    const removed = change.remove === 1 ? before?.[offset] : undefined;
+    if (!advancePlan(tracked, change, next, previous, removed)) tracked = null;
   }
 
   return {
