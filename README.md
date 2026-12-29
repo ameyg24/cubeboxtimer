@@ -56,7 +56,10 @@ When a timestamp uniquely identifies the newest solve, the worker can
 rewind the C++/Wasm record stream even if older sessions follow it.
 With 100,000 synthetic solves across two sessions in Node, median time
 through the record reply fell **92.0% for penalty edits** and **90.4% for undo**.
-[Compare the paired runs and tied-timestamp fallback](docs/architecture/worker-delivery.md#correcting-the-newest-solve).
+[Compare unique timestamps](docs/architecture/worker-delivery.md#correcting-the-newest-solve).
+For the same workload with timestamps shared by adjacent pairs, stable
+replay cut median penalty time by **92.1%** and undo time by **90.1%**.
+[See the tie-group limits and hardware counters](docs/architecture/worker-delivery.md#stable-replay-for-tied-timestamps).
 
 ## Features
 
@@ -150,6 +153,8 @@ The app is served at http://localhost:5173 (or the port shown in your terminal).
 | `npm run benchmark:kernel` | Compare current and prior Wasm results and replay percentiles |
 | `npm run profile:cpp` | Measure process counters for the prior array, updated array and AVL tree |
 | `npm run benchmark:worker-buffers` | Measure worker array reuse, first writes and record update latency |
+| `npm run benchmark:ties` | Compare tied updates across group sizes and session layouts |
+| `npm run profile:ties` | Measure CPU and peak memory for paired timestamps on macOS |
 | `npm run benchmark:corrections` | Compare record query and total latency for penalties and undo |
 | `npm run profile:corrections` | Profile whole-process CPU and peak memory on macOS during corrections |
 | `npm run benchmark:merged-edits` | Measure updates across session counts and active positions |
