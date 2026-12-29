@@ -76,7 +76,7 @@ function advanceTied(
     if (++right + left + remove > MAX_PATCH_ROWS) return false;
   }
   const first = length - left - remove - right;
-  if (timeAt(plan, previous, first) !== latest ||
+  if (first === length || timeAt(plan, previous, first) !== latest ||
       timeAt(plan, previous, first - 1) >= latest) return false;
 
   // Keep earlier tied solves and replay the replacement plus the ties
@@ -112,6 +112,10 @@ export function advancePlan(
   }
 
   const boundary = timeAt(plan, previous, cut - 1);
+  if (!change.remove && !physicalTail && change.insert.length &&
+      (change.insert[0].localCreatedAt ?? 0) === boundary) {
+    return advanceTied(plan, change, next, previous, length, boundary);
+  }
   const added = change.remove
     ? orderedBatch(change, boundary, physicalTail)
     : chronologicalAppend(change, length, boundary);
