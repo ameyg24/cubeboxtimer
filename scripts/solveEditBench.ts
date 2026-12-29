@@ -178,7 +178,7 @@ function profile(old: boolean) {
 // query in each process. Replay at the phase boundaries checks the trace.
 function profileCorrections(old: boolean) {
   const data = history(100000).map((s, i) => ({
-    ...s, id: String(i), cubeDimension: event, localCreatedAt: i,
+    ...s, id: String(i), cubeDimension: event, localCreatedAt: ties ? Math.floor(i / 2) : i,
   }));
   const worker = receiver(old, data.slice(50000), [data.slice(0, 50000)], 0);
   for (let step = 0; step <= 1000; step++) {
