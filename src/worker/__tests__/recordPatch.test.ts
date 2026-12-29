@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { MAX_PATCH_ROWS } from "../datasetPatch";
 import { advancePlan, chronologicalAppend, type RecordPlan } from "../recordPatch";
 
 function insert(start: number, ...times: number[]) {
@@ -204,4 +205,15 @@ it("rejects an out-of-order or unsupported tied batch before truncating pending 
   const next = [...pending, ...valid.insert, ...previous];
   expect(advancePlan(plan, valid, next, previous)).toBe(true);
   expect(plan.pending.map(s => s.localCreatedAt)).toEqual([4, 4, 4, 5]);
+});
+
+it.each([MAX_PATCH_ROWS, MAX_PATCH_ROWS + 1])("bounds the search across %i tied rows", n => {
+  const previous = insert(0, 1, ...Array(n).fill(2)).insert;
+  const rows = previous.slice(1).concat(previous[0]);
+  const plan: RecordPlan = { rows, prefix: previous.length, pending: [], ordered: false };
+  const change = { ...insert(n - 1, 2), remove: 1 };
+  const next = rows.slice();
+  next[n - 1] = change.insert[0];
+  expect(advancePlan(plan, change, next, previous, rows[n - 1])).toBe(n === MAX_PATCH_ROWS);
+  expect(plan.pending.length).toBe(n === MAX_PATCH_ROWS ? 1 : 0);
 });
