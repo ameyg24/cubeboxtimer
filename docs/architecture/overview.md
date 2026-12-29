@@ -125,6 +125,19 @@ may arrive between record queries. The C++ windows change only on a query.
   chronological row. The replacement batch must follow the retained
   history, with a tie at the boundary allowed only at the physical end.
   The raw array remains marked unordered.
+- For a tied maximum, a single removal, correction or insertion in the
+  middle can preserve stable order if the complete tie group surrounds
+  the edit. The worker counts equal-time neighbors on both sides of the
+  patch, excluding inserted rows and including the displaced maximum
+  when present. Subtracting this count from the old length must give
+  the first chronological position with that timestamp. The preceding
+  timestamp must be strictly smaller, or the group must begin at zero.
+  This check uses the committed prefix and any pending edits.
+- Within that group, stable sorting preserves the raw order. The worker
+  retains the earlier neighbors and queues the insertion followed by the
+  later neighbors. It checks that any replacement fits between the two
+  sides. Split groups, more than 1,024 old ties or an oversized replay
+  queue trigger the full check. See the [tie benchmarks](worker-delivery.md#stable-replay-for-tied-timestamps).
 - A metadata edit preserves the plan only if all four record fields still
   match at every replaced position. Other edits, backfills, nonfinite
   timestamps or excess pending work require full checking on the next query.
