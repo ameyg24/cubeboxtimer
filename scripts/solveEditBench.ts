@@ -24,6 +24,7 @@ const priorOps: typeof currentOps | undefined = merged
   ? await import(`${root}/storage/solveEdits.ts`) : undefined;
 
 // Earlier sender-only comparisons deliberately share the current core.
+const ties = process.env.EDIT_TIES === "1";
 const corrections = process.env.EDIT_CORRECTIONS === "1";
 const oldWorker: typeof import("../src/worker/analyticsWorkerCore") | undefined = corrections
   ? await import(`${root}/worker/analyticsWorkerCore.ts`) : undefined;
@@ -108,9 +109,9 @@ function percentiles(values: number[]) {
   return [0.5, 0.95, 0.99].map(q => (1000 * values[Math.ceil(values.length * q) - 1]).toFixed(2)).join("/");
 }
 
-function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1, position = 0, tied = false) {
+function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1, position = 0, group = 1) {
   const data = history(count + warmup + rounds).map((s, i) => ({
-    ...s, id: String(i), cubeDimension: event, localCreatedAt: tied ? Math.floor(i / 2) : i,
+    ...s, id: String(i), cubeDimension: event, localCreatedAt: Math.floor(i / group),
   }));
   const width = count / sessions;
   const fixed = Array.from({ length: sessions - 1 }, (_, i) => data.slice(i * width, (i + 1) * width));
@@ -130,7 +131,9 @@ function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1,
   }
   const phase = corrections ? "query" : "sender";
   const values = [old[phase], current[phase], old.total, current.total].map(percentiles);
-  const label = merged ? `${count} / ${position + 1} of ${sessions} ${mode}${tied ? " tied" : ""}` : `${count} ${mode}`;
+  const layout = merged ? ` / ${position + 1} of ${sessions}` : "";
+  const detail = ties ? ` group ${group}` : group > 1 ? " tied" : "";
+  const label = `${count}${layout} ${mode}${detail}`;
   process.stdout.write(`| ${label} | ${values.join(" | ")} |\n`);
 }
 
@@ -189,14 +192,20 @@ if (process.env.EDIT_PROFILE) {
   else profile(old);
 } else {
   if (!createRecordStream()) throw Error("Solve edit benchmark requires the Wasm record kernels");
-  if (corrections) {
+  if (ties) {
+    for (const count of [2000, 25000, 100000]) compare(count, "penalty", 2, 0, 2);
+    for (const group of [1, 8, 100, 2000]) compare(100000, "penalty", 2, 0, group);
+    compare(100000, "undo", 2, 0, 2);
+    compare(100000, "append", 2, 0, 8);
+    compare(100000, "penalty", 1, 0, 2);
+  } else if (corrections) {
     for (const mode of ["penalty", "undo"] as const) {
       for (const count of [2000, 25000, 100000]) compare(count, mode, 2);
     }
     compare(100000, "append", 2);
     compare(100000, "penalty", 1);
     compare(100000, "undo", 1);
-    compare(100000, "penalty", 2, 0, true);
+    compare(100000, "penalty", 2, 0, 2);
   } else if (merged) {
     for (const count of [1000, 25000, 100000]) compare(count, "append", 2);
     for (const sessions of [1, 10, 100]) compare(100000, "append", sessions);
