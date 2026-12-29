@@ -550,3 +550,16 @@ it("falls back on separated ties and recovers when the gap closes", () => {
   worker.check();
   expect(checked.mock.calls).toEqual([[0]]);
 });
+
+it("retains queued tie order through several edits without a record query", () => {
+  const input = newerFirst();
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(150, 0, fresh(299, 8), fresh(299, 4));
+  worker.edit(149, 1, fresh(299, 6));
+  worker.edit(150, 1);
+  worker.edit(150, 0, fresh(299, 3));
+  worker.edit(152, 0, fresh(299, 2), fresh(300, 1));
+  worker.check();
+  expect(checked.mock.calls).toEqual([[8], [4], [6], [3], [2], [1]]);
+});
