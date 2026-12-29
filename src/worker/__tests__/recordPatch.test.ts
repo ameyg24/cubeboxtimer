@@ -155,3 +155,18 @@ it("treats an absent timestamp as zero when all other timestamps are negative", 
   expect(advancePlan(plan, { ...insert(0), remove: 1 }, next, previous, {})).toBe(true);
   expect(plan.prefix).toBe(3);
 });
+
+it.each([0, 1, 2, 3])("replays a tied insertion at offset %i before all later ties", start => {
+  const previous = insert(0, 1, 2, 4, 4, 4).insert;
+  const rows = previous.slice(2).concat(previous.slice(0, 2));
+  const plan: RecordPlan = { rows, prefix: 5, pending: [], ordered: false };
+  const change = insert(start, 4, 4);
+  const next = rows.slice();
+  next.splice(start, 0, ...change.insert);
+  expect(advancePlan(plan, change, next, previous)).toBe(true);
+  expect(plan.prefix).toBe(2 + start);
+  const expected = change.insert.concat(rows.slice(start, 3));
+  expect(plan.pending).toHaveLength(expected.length);
+  expected.forEach((row, i) => expect(plan.pending[i]).toBe(row));
+  expect(plan.ordered).toBe(false);
+});
