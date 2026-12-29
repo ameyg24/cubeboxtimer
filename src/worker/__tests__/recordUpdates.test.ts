@@ -576,3 +576,24 @@ it("keeps duplicate IDs and signed zero timestamps in stable replay order", () =
   worker.check();
   expect(checked.mock.calls).toEqual([[1]]);
 });
+
+it("matches full replay across seeded bursts inside a moving tied group", () => {
+  const input = newerFirst();
+  const worker = scenario(input);
+  let width = 1;
+  for (const [i, sample] of history(240).entries()) {
+    const index = 149 + sample.millis % width;
+    const solve = { ...fresh(299), ...sample, id: String(i % 3) };
+    if (i % 5 < 2) {
+      worker.edit(index, 0, solve);
+      width++;
+    } else if (i % 5 === 2) {
+      worker.edit(index, 1);
+      width--;
+    } else {
+      worker.edit(index, 1, solve);
+    }
+    if (i % 4 === 3) worker.check();
+  }
+  worker.check();
+});
