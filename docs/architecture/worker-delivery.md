@@ -398,7 +398,7 @@ At 100,000 solves across two sessions, median total penalty time fell
 A separate run measured 2219.67 to 180.25 µs for penalties and
 2308.08 to 218.79 µs for undo.
 
-The worker still falls back to a stable sort for a tied maximum. That
+The worker at this revision used a stable sort for a tied maximum. That
 control was slightly slower here, as was the median two-session append.
 Single-session medians changed little and some p99 values increased.
 The fourth slowest sample sets p99, so a few pauses can move it. Even
@@ -423,3 +423,50 @@ fell 23.9%. These process totals include Node and Vite startup, data
 generation, sender and worker code, validation and garbage collection.
 The footprint measures the entire process and cannot isolate allocations
 for one correction.
+
+## Stable replay for tied timestamps
+
+When two solves share a time, the earliest in session order wins an equal
+record. The TypeScript worker now checks whether a patch touches a
+contiguous group containing every solve at the latest timestamp.
+If so, it can replay just the affected suffix in stable order. Both
+versions run the same C++/Wasm kernel.
+
+Run `npm ci` and `npm run benchmark:ties` with
+[4b3e3d7](https://github.com/ameyg24/cubeboxtimer/commit/4b3e3d7f5992633141be466dc69a8e5908687272)
+in local Git history. The [runner](../../scripts/solveEditBench.sh)
+extracts the prior worker and sender. The [benchmark](../../scripts/solveEditBench.ts)
+uses seed-42 synthetic solves with a shared timestamp for each group
+of consecutive rows. Labels show starting solve count, active session
+position, operation and group size. In two-session runs the newest half
+comes first. The separated control moves one member of the newest pair
+to the opposite end of that session.
+
+Penalty alternates DNF and +2 on the last active solve. Undo successively
+deletes that solve, so pairs alternate between tied and unique maxima.
+The append workload starts a new timestamp every eight solves. The
+harness checks every patch and reply against the baseline and compares
+initial and final records with full chronological TypeScript replay.
+
+### Latency with repeated timestamps
+
+Each cell reports nearest-rank p50 / p95 / p99 in microseconds from
+301 pairs after ten warm-ups, alternating order on an Apple M4 with Node
+24.13.0. Query measures the worker record request. Total covers the
+immutable session edit through the cloned reply, including projection,
+patch application and the query. This in-process test excludes browser
+scheduling, rendering, persistence and actual thread hops.
+
+| Solves / active session and workload | Prior query | New query | Prior total | New total |
+|---|---:|---:|---:|---:|
+| 2000 / 1 of 2 penalty group 2 | 50.46/63.08/71.12 | 8.00/13.58/17.17 | 96.37/112.92/121.21 | 53.33/66.75/82.25 |
+| 25000 / 1 of 2 penalty group 2 | 546.62/637.92/1502.83 | 11.12/15.58/28.08 | 631.83/750.79/1586.58 | 96.21/119.29/140.67 |
+| 100000 / 1 of 2 penalty group 2 | 2134.38/2620.50/3901.62 | 12.58/19.46/24.87 | 2315.25/2954.21/4412.71 | 183.08/250.92/1781.33 |
+| 100000 / 1 of 2 penalty group 1 | 8.79/12.67/23.71 | 8.17/11.96/19.04 | 160.58/250.87/1790.33 | 165.46/256.21/1421.17 |
+| 100000 / 1 of 2 penalty group 8 | 2134.54/3023.37/3958.29 | 11.54/17.00/24.29 | 2318.79/3497.08/4208.62 | 186.38/257.29/1420.96 |
+| 100000 / 1 of 2 penalty group 100 | 2146.04/2632.13/4441.54 | 9.46/13.58/20.04 | 2332.08/2992.71/5178.83 | 187.42/248.63/1697.29 |
+| 100000 / 1 of 2 penalty group 2000 | 2242.00/2620.62/3830.75 | 2332.83/2869.46/3772.75 | 2429.42/3488.88/4126.96 | 2519.00/3076.58/3977.62 |
+| 100000 / 1 of 2 undo group 2 | 2075.37/2793.96/4351.54 | 11.38/16.25/22.71 | 2279.21/3219.25/4857.42 | 226.08/336.50/2443.71 |
+| 100000 / 1 of 2 append group 8 | 2291.87/2878.71/3414.38 | 5.13/11.29/13.38 | 2533.04/3207.87/3813.29 | 235.92/1743.46/3369.88 |
+| 100000 / 1 of 1 penalty group 2 | 6.92/7.87/9.92 | 6.96/7.79/12.21 | 125.96/146.96/872.54 | 125.58/142.17/297.08 |
+| 100000 / 1 of 2 penalty group 2 separated | 2314.21/3018.37/4419.75 | 2363.29/2945.46/4202.17 | 2509.00/3706.25/4654.79 | 2563.50/3448.62/5242.29 |
