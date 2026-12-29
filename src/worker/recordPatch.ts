@@ -43,6 +43,22 @@ function timeAt(plan: RecordPlan, previous: TimedSolve[], index: number): number
   return row.localCreatedAt ?? 0;
 }
 
+// Commit only after validation. The pending prefix may contain edits that
+// arrived since the last query. The rest comes from the updated raw array.
+function queueSuffix(
+  plan: RecordPlan, next: TimedSolve[], cut: number, start: number, count: number, ordered: boolean
+): boolean {
+  const prefix = Math.min(plan.prefix, cut);
+  const keep = cut - prefix;
+  if (keep + count > MAX_PATCH_ROWS) return false;
+  plan.pending.length = keep;
+  for (let i = 0; i < count; i++) plan.pending.push(next[start + i]);
+  plan.prefix = prefix;
+  plan.ordered = ordered;
+  plan.rows = next;
+  return true;
+}
+
 // A removed row with the unique maximum timestamp is the last chronological
 // solve regardless of its raw position. Ties need stable session order.
 export function advancePlan(
@@ -67,20 +83,9 @@ export function advancePlan(
     cut = length - 1;
   }
 
-  const prefix = Math.min(plan.prefix, cut);
-  const keep = cut - prefix;
-  if (keep + change.insert.length > MAX_PATCH_ROWS) return false;
   const boundary = timeAt(plan, previous, cut - 1);
-  // Only a physical tail write can follow an existing tie unambiguously.
   const added = change.remove
     ? orderedBatch(change, boundary, physicalTail)
     : chronologicalAppend(change, length, boundary);
-  if (!added) return false;
-
-  pending.length = keep;
-  for (const solve of added) pending.push(solve);
-  plan.prefix = prefix;
-  plan.ordered = orderedTail;
-  plan.rows = next;
-  return true;
+  return !!added && queueSuffix(plan, next, cut, change.start, added.length, orderedTail);
 }
