@@ -185,3 +185,23 @@ it("leaves the queue intact when another maximum lies beyond a gap", () => {
     expect(plan).toStrictEqual(snapshot);
   }
 });
+
+it("rejects an out-of-order or unsupported tied batch before truncating pending rows", () => {
+  const previous = insert(0, 1, 2).insert;
+  const pending = insert(0, 4, 4).insert;
+  const rows = [...pending, ...previous];
+  const plan: RecordPlan = { rows, prefix: 2, pending, ordered: false };
+  const snapshot = structuredClone(plan);
+  const unsupported = insert(1, 4, 4);
+  unsupported.insert[1].millis = 0.5;
+  for (const change of [unsupported, insert(1, 4, 3), insert(1, 4, 5), insert(1, 4, NaN)]) {
+    const next = rows.slice();
+    next.splice(1, 0, ...change.insert);
+    expect(advancePlan(plan, change, next, previous)).toBe(false);
+    expect(plan).toStrictEqual(snapshot);
+  }
+  const valid = insert(2, 4, 5);
+  const next = [...pending, ...valid.insert, ...previous];
+  expect(advancePlan(plan, valid, next, previous)).toBe(true);
+  expect(plan.pending.map(s => s.localCreatedAt)).toEqual([4, 4, 4, 5]);
+});
