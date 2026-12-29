@@ -170,3 +170,18 @@ it.each([0, 1, 2, 3])("replays a tied insertion at offset %i before all later ti
   expected.forEach((row, i) => expect(plan.pending[i]).toBe(row));
   expect(plan.ordered).toBe(false);
 });
+
+it("leaves the queue intact when another maximum lies beyond a gap", () => {
+  const previous = insert(0, 1, 2, 3, 4).insert;
+  const pending = insert(0, 4, 4).insert;
+  const rows = [previous[3], ...previous.slice(0, 3), ...pending];
+  const plan: RecordPlan = { rows, prefix: 4, pending, ordered: false };
+  const snapshot = structuredClone(plan);
+  for (const start of [0, 2, 4]) {
+    const next = rows.slice();
+    const change = insert(start, 4);
+    next.splice(start, 0, ...change.insert);
+    expect(advancePlan(plan, change, next, previous)).toBe(false);
+    expect(plan).toStrictEqual(snapshot);
+  }
+});
