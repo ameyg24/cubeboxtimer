@@ -563,3 +563,16 @@ it("retains queued tie order through several edits without a record query", () =
   worker.check();
   expect(checked.mock.calls).toEqual([[8], [4], [6], [3], [2], [1]]);
 });
+
+it("keeps duplicate IDs and signed zero timestamps in stable replay order", () => {
+  const input = rows().map((s, i) => ({ ...s, localCreatedAt: i - 400 }));
+  const worker = scenario(input);
+  worker.edit(10, 0, { ...fresh(0, 3), localCreatedAt: undefined }, fresh(-0, 2));
+  worker.check();
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(10, 1, fresh(-0, 1));
+  worker.check();
+  worker.edit(11, 1);
+  worker.check();
+  expect(checked.mock.calls).toEqual([[1]]);
+});
