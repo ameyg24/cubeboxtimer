@@ -470,3 +470,15 @@ scheduling, rendering, persistence and actual thread hops.
 | 100000 / 1 of 2 append group 8 | 2291.87/2878.71/3414.38 | 5.13/11.29/13.38 | 2533.04/3207.87/3813.29 | 235.92/1743.46/3369.88 |
 | 100000 / 1 of 1 penalty group 2 | 6.92/7.87/9.92 | 6.96/7.79/12.21 | 125.96/146.96/872.54 | 125.58/142.17/297.08 |
 | 100000 / 1 of 2 penalty group 2 separated | 2314.21/3018.37/4419.75 | 2363.29/2945.46/4202.17 | 2509.00/3706.25/4654.79 | 2563.50/3448.62/5242.29 |
+
+At 100,000 solves with paired timestamps in two sessions, median total
+penalty time fell 92.1% from 2315.25 to 183.08 µs. Median undo time fell
+90.1% from 2279.21 to 226.08 µs. A separate run measured 2488.54 to 186.62 µs
+for penalties and 2331.67 to 225.21 µs for undo.
+
+The two-session unique-time control had a slightly higher median in both
+runs. Separated pairs and groups of 2,000 also took slightly longer.
+They pay for a bounded check before falling back to the stable sort.
+The worker caps the old tie group and pending replay at 1,024 rows each.
+The sender still copies the session array. The fourth slowest sample
+determines p99, which can vary with garbage collection and machine load.
