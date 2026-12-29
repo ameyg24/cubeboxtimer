@@ -606,3 +606,15 @@ it("replays a tied replacement that becomes newer than its right neighbor", () =
   worker.check();
   expect(worker.request()).toMatchObject({ currentRecords: { single: { solveId: "new-299" } } });
 });
+
+it("discards queued tied rows when a different session snapshot is initialized", () => {
+  const input = newerFirst();
+  const worker = scenario(input);
+  worker.edit(149, 0, fresh(299, 0), fresh(299, 2));
+  const restored = newerFirst();
+  restored[148] = fresh(299, 3);
+  worker.initialize(restored);
+  worker.check();
+  worker.edit(149, 1);
+  worker.check();
+});
