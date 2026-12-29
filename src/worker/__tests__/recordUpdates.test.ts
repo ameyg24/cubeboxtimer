@@ -597,3 +597,12 @@ it("matches full replay across seeded bursts inside a moving tied group", () => 
   }
   worker.check();
 });
+
+it("replays a tied replacement that becomes newer than its right neighbor", () => {
+  const input = newerFirst();
+  input[148] = fresh(299, 3);
+  const worker = scenario(input);
+  worker.edit(148, 1, fresh(301, 1));
+  worker.check();
+  expect(worker.request()).toMatchObject({ currentRecords: { single: { solveId: "new-299" } } });
+});
