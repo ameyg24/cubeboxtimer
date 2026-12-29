@@ -482,3 +482,21 @@ They pay for a bounded check before falling back to the stable sort.
 The worker caps the old tie group and pending replay at 1,024 rows each.
 The sender still copies the session array. The fourth slowest sample
 determines p99, which can vary with garbage collection and machine load.
+
+### Whole-process counters for paired timestamps
+
+Run `npm run profile:ties` on macOS. Four process pairs alternate order
+under `/usr/bin/time -l`. Each starts at 100,000 synthetic solves with
+paired timestamps across two sessions and applies 500 penalty edits then
+500 undos. The runner checks full replay at initialization and after
+each phase. The table reports the median of four processes per version.
+
+| Version | Billion instructions retired | Billion cycles | Peak footprint (MiB) |
+|---|---:|---:|---:|
+| prior | 59.032 | 10.358 | 469.39 |
+| current | 11.942 | 3.423 | 366.60 |
+
+Retired instructions fell 79.8%, cycles fell 66.9% and peak footprint
+fell 21.9%. The measurements include Node and Vite startup, synthetic
+data generation, validation, sender and worker code and garbage collection.
+They cannot isolate memory allocations for a single edit.
