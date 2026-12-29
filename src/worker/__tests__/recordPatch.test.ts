@@ -234,3 +234,31 @@ it("charges retained pending ties and replayed followers against the same budget
   expect(plan.pending[512]).toBe(change.insert[0]);
   expect(plan.pending[513]).toBe(rows[513]);
 });
+
+it("matches stable sorting across all five-row timestamp layouts and pending splits", () => {
+  for (let mask = 0; mask < 32; mask++) {
+    const times = Array.from({ length: 5 }, (_, i) => (mask >> i) & 1);
+    const rows = insert(0, ...times).insert;
+    const sorted = rows.slice().sort((a, b) => a.localCreatedAt - b.localCreatedAt);
+    for (let start = 0; start <= rows.length; start++) {
+      for (const remove of start === rows.length ? [0] : [0, 1]) {
+        for (const batch of [[], [1], [1, 1], [1, 2], [0]]) {
+          if (!remove && !batch.length) continue;
+          const change = { ...insert(start, ...batch), remove };
+          const next = rows.slice();
+          const [removed] = next.splice(start, remove, ...change.insert);
+          const expected = next.slice().sort((a, b) => a.localCreatedAt - b.localCreatedAt);
+          for (let prefix = 0; prefix <= sorted.length; prefix++) {
+            const previous = sorted.slice(0, prefix);
+            const plan = { rows, prefix, ordered: false, pending: sorted.slice(prefix) };
+            if (!advancePlan(plan, change, next, previous, removed)) continue;
+            const actual = previous.slice(0, plan.prefix).concat(plan.pending);
+            if (actual.length !== expected.length || actual.some((r, i) => r !== expected[i])) {
+              throw Error(JSON.stringify({ mask, start, remove, batch, prefix }));
+            }
+          }
+        }
+      }
+    }
+  }
+});
