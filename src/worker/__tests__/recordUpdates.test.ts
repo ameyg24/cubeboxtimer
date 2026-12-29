@@ -534,3 +534,19 @@ it("preserves the earliest equal record across tied insert, correction and undo"
   worker.check();
   expect(checked.mock.calls).toEqual([[1], [1]]);
 });
+
+it("falls back on separated ties and recovers when the gap closes", () => {
+  const input = newerFirst();
+  input[147] = fresh(299, 2);
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(149, 1, fresh(299, 4));
+  worker.check();
+  expect(checked).toHaveBeenCalledTimes(input.length);
+  worker.edit(148, 1);
+  worker.check();
+  checked.mockClear();
+  worker.edit(148, 1, fresh(299, 0));
+  worker.check();
+  expect(checked.mock.calls).toEqual([[0]]);
+});
