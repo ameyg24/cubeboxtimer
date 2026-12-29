@@ -517,3 +517,20 @@ it("does not reuse a removed maximum across a rejected patch and a multi-event r
   expect(result).toMatchObject({ type: "result", datasetVersion: 3 });
   expect(checked.mock.calls).toEqual([[2]]);
 });
+
+it("preserves the earliest equal record across tied insert, correction and undo", () => {
+  const input = newerFirst();
+  input[148] = { ...fresh(299, 1), id: "left" };
+  input[149] = { ...fresh(299, 1), id: "right" };
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(149, 0, { ...fresh(299, 1), id: "middle" });
+  worker.check();
+  worker.edit(148, 1, { ...input[148], penalty: "DNF" });
+  expect(worker.request()).toMatchObject({ currentRecords: { single: { solveId: "middle" } } });
+  worker.check();
+  worker.edit(149, 1);
+  expect(worker.request()).toMatchObject({ currentRecords: { single: { solveId: "right" } } });
+  worker.check();
+  expect(checked.mock.calls).toEqual([[1], [1]]);
+});
