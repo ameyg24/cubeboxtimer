@@ -109,10 +109,15 @@ function percentiles(values: number[]) {
   return [0.5, 0.95, 0.99].map(q => (1000 * values[Math.ceil(values.length * q) - 1]).toFixed(2)).join("/");
 }
 
-function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1, position = 0, group = 1) {
+function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1, position = 0, group = 1, separated = false) {
   const data = history(count + warmup + rounds).map((s, i) => ({
     ...s, id: String(i), cubeDimension: event, localCreatedAt: Math.floor(i / group),
   }));
+  if (separated) {
+    // Keep exactly two maxima but place the other one across a gap.
+    const earlier = count - 2, other = count / 2;
+    [data[earlier], data[other]] = [data[other], data[earlier]];
+  }
   const width = count / sessions;
   const fixed = Array.from({ length: sessions - 1 }, (_, i) => data.slice(i * width, (i + 1) * width));
   const initial = data.slice(count - width, count);
@@ -133,7 +138,7 @@ function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1,
   const values = [old[phase], current[phase], old.total, current.total].map(percentiles);
   const layout = merged ? ` / ${position + 1} of ${sessions}` : "";
   const detail = ties ? ` group ${group}` : group > 1 ? " tied" : "";
-  const label = `${count}${layout} ${mode}${detail}`;
+  const label = `${count}${layout} ${mode}${detail}${separated ? " separated" : ""}`;
   process.stdout.write(`| ${label} | ${values.join(" | ")} |\n`);
 }
 
@@ -198,6 +203,7 @@ if (process.env.EDIT_PROFILE) {
     compare(100000, "undo", 2, 0, 2);
     compare(100000, "append", 2, 0, 8);
     compare(100000, "penalty", 1, 0, 2);
+    compare(100000, "penalty", 2, 0, 2, true);
   } else if (corrections) {
     for (const mode of ["penalty", "undo"] as const) {
       for (const count of [2000, 25000, 100000]) compare(count, mode, 2);
