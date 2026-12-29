@@ -109,14 +109,15 @@ it("rejects ambiguous, absent and stale displaced timestamps without consuming t
   }
 });
 
-it.each([0, 1, 2])("rejects a maximum tied across %i pending rows", queued => {
+it.each([0, 1, 2])("removes the earlier maximum across %i pending rows", queued => {
   const all = insert(0, 1, 2, 4, 4).insert;
   const rows = [all[2], all[3], all[0], all[1]];
   const previous = all.slice(0, 4 - queued);
   const plan: RecordPlan = { rows, ordered: false, prefix: previous.length, pending: all.slice(previous.length) };
-  const snapshot = structuredClone(plan);
-  expect(advancePlan(plan, { ...insert(0), remove: 1 }, rows.slice(1), previous, rows[0])).toBe(false);
-  expect(plan).toStrictEqual(snapshot);
+  expect(advancePlan(plan, { ...insert(0), remove: 1 }, rows.slice(1), previous, rows[0])).toBe(true);
+  expect(plan.prefix).toBe(2);
+  expect(plan.pending).toHaveLength(1);
+  expect(plan.pending[0]).toBe(rows[1]);
 });
 
 it("requires the replacement batch to follow the retained boundary before committing", () => {

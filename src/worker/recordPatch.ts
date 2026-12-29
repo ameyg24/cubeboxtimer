@@ -59,8 +59,33 @@ function queueSuffix(
   return true;
 }
 
-// A removed row with the unique maximum timestamp is the last chronological
-// solve regardless of its raw position. Ties need stable session order.
+// Stable sorting preserves physical order inside a timestamp tie. Count
+// the old neighbors on both sides of the splice, excluding the new rows.
+// The chronological boundary must account for every row at the maximum.
+function advanceTied(
+  plan: RecordPlan, change: SolveChange, next: TimedSolve[], previous: TimedSolve[],
+  length: number, latest: number
+): boolean {
+  const { start, remove, insert } = change;
+  let left = 0, right = 0;
+  while (left < start && (next[start - left - 1].localCreatedAt ?? 0) === latest) {
+    if (++left + remove > MAX_PATCH_ROWS) return false;
+  }
+  const end = start + insert.length;
+  while (end + right < next.length && (next[end + right].localCreatedAt ?? 0) === latest) {
+    if (++right + left + remove > MAX_PATCH_ROWS) return false;
+  }
+  const first = length - left - remove - right;
+  if (timeAt(plan, previous, first) !== latest ||
+      timeAt(plan, previous, first - 1) >= latest) return false;
+
+  // Keep earlier tied solves and replay the replacement plus the ties
+  // following it. Their exact order matters even when IDs are identical.
+  if (!orderedBatch(change, latest, true)) return false;
+  if (right && insert.length && (insert[insert.length - 1].localCreatedAt ?? 0) > latest) return false;
+  return queueSuffix(plan, next, first + left, start, insert.length + right, false);
+}
+
 export function advancePlan(
   plan: RecordPlan, change: SolveChange, next: TimedSolve[], previous: TimedSolve[],
   removed?: Pick<TimedSolve, "localCreatedAt">
@@ -69,6 +94,7 @@ export function advancePlan(
   // The worker may already have resized its private array. This invariant
   // describes the prior version even when several patches precede a query.
   const length = plan.prefix + pending.length;
+  if (change.insert.length > MAX_PATCH_ROWS) return false;
   if (length - change.remove + change.insert.length !== next.length) return false;
   const physicalTail = change.start + change.remove === length;
   const orderedTail = plan.ordered && physicalTail;
@@ -78,8 +104,10 @@ export function advancePlan(
   } else if (change.remove) {
     if (change.remove !== 1 || !removed) return false;
     const latest = timeAt(plan, previous, length - 1);
-    if ((removed.localCreatedAt ?? 0) !== latest ||
-        timeAt(plan, previous, length - 2) >= latest) return false;
+    if ((removed.localCreatedAt ?? 0) !== latest) return false;
+    if (timeAt(plan, previous, length - 2) === latest) {
+      return advanceTied(plan, change, next, previous, length, latest);
+    }
     cut = length - 1;
   }
 
