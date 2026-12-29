@@ -217,3 +217,20 @@ it.each([MAX_PATCH_ROWS, MAX_PATCH_ROWS + 1])("bounds the search across %i tied 
   expect(advancePlan(plan, change, next, previous, rows[n - 1])).toBe(n === MAX_PATCH_ROWS);
   expect(plan.pending.length).toBe(n === MAX_PATCH_ROWS ? 1 : 0);
 });
+
+it("charges retained pending ties and replayed followers against the same budget", () => {
+  const previous = insert(0, 1, 2).insert;
+  const pending = insert(0, ...Array(MAX_PATCH_ROWS).fill(4)).insert;
+  const rows = [...pending, ...previous];
+  const plan: RecordPlan = { rows, prefix: 2, pending, ordered: false };
+  const change = insert(512, 4);
+  const next = rows.slice();
+  next.splice(512, 0, ...change.insert);
+  expect(advancePlan(plan, change, next, previous)).toBe(false);
+  expect(plan.pending).toHaveLength(MAX_PATCH_ROWS);
+  expect(plan.rows).toBe(rows);
+  next.splice(513, 1);
+  expect(advancePlan(plan, { ...change, remove: 1 }, next, previous, rows[512])).toBe(true);
+  expect(plan.pending[512]).toBe(change.insert[0]);
+  expect(plan.pending[513]).toBe(rows[513]);
+});
