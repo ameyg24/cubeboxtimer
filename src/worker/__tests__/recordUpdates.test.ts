@@ -652,3 +652,31 @@ it("combines pending corrections, removals and appends before a single rewind", 
   expect(result).toStrictEqual(full(input));
   worker.check();
 });
+
+it("uses raw positions to distinguish earlier ordered ties with duplicate IDs", () => {
+  const input = rows();
+  input[290] = input[291] = fresh(290, 2);
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(291, 1, fresh(290, 1));
+  worker.edit(290, 1);
+  const result = worker.request();
+  expect(checked.mock.calls).toEqual([[1]]);
+  expect(result).toStrictEqual(full(input));
+});
+
+it("rechecks ambiguous interleaved ties and supports the next unambiguous correction", () => {
+  const input = newerFirst();
+  input[139] = input[230] = fresh(289, 2);
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(139, 1, fresh(289, 1));
+  const result = worker.request();
+  expect(checked.mock.calls.length).toBeGreaterThanOrEqual(input.length);
+  expect(result).toStrictEqual(full(input));
+  checked.mockClear();
+  worker.edit(148, 1, fresh(298, 0));
+  const next = worker.request();
+  expect(checked.mock.calls).toEqual([[0]]);
+  expect(next).toStrictEqual(full(input));
+});
