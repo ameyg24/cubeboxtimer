@@ -548,3 +548,21 @@ At 1,024 back and for ambiguous earlier ties across sessions, it still
 checks the history. Both fallback cases had higher median total latency
 in both runs. Array copies and garbage collection can still affect the
 tail, and only four samples per row reach or exceed p99.
+
+### Process counters for recent edits
+
+Run `npm run profile:recent-edits` on macOS. Each process starts with
+100,000 synthetic solves split across two sessions, then applies 500
+penalty changes and 500 deletions ten solves back. Full replay checks
+the initial state and each phase boundary. The table gives medians from
+four alternating process pairs under `/usr/bin/time -l`.
+
+| Version | Billion instructions retired | Billion cycles | Peak footprint (MiB) |
+|---|---:|---:|---:|
+| prior | 73.974 | 13.240 | 476.28 |
+| current | 12.048 | 3.899 | 346.87 |
+
+Instructions retired fell 83.7%, cycles fell 70.6% and peak footprint
+fell 27.2%. These figures include Node startup, input generation,
+validation, garbage collection and both sides of the message exchange.
+They describe whole processes and cannot isolate per-edit allocations.
