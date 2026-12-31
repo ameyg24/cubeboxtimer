@@ -727,3 +727,20 @@ it("repairs a former maximum after queued appends make it an earlier tie", () =>
   worker.check();
   expect(checked.mock.calls).toEqual([[5], [4], [3], [2], [1], [0]]);
 });
+
+it("invalidates a queued tied correction when a session reload splits the group", () => {
+  const input = newerFirst();
+  input[138] = fresh(289, 2);
+  const worker = scenario(input);
+  worker.edit(138, 1, fresh(289, 0));
+  const restored = newerFirst();
+  restored[235] = fresh(289, 3);
+  worker.initialize(restored);
+  worker.check();
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(139, 1, fresh(289, 4));
+  // Isolate query-time revalidation from the initial replacement check.
+  checked.mockClear();
+  worker.check();
+  expect(checked.mock.calls).toEqual(restored.map(row => [row.millis]));
+});
