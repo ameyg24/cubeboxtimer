@@ -714,3 +714,16 @@ it("reassigns a recent tied record after a penalty and deletion without rescanni
   worker.check();
   expect(checked.mock.calls).toEqual([[1]]);
 });
+
+it("repairs a former maximum after queued appends make it an earlier tie", () => {
+  const input = newerFirst();
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(150, 0, fresh(299, 5), fresh(299, 4));
+  worker.edit(152, 0, fresh(300, 3), fresh(301, 2));
+  worker.edit(150, 1, fresh(299, 1));
+  worker.edit(149, 1);
+  worker.edit(150, 1, fresh(299, 0));
+  worker.check();
+  expect(checked.mock.calls).toEqual([[5], [4], [3], [2], [1], [0]]);
+});
