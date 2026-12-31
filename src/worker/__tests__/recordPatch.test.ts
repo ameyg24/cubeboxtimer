@@ -346,3 +346,19 @@ it("locates each earlier tie across all committed and pending splits", () => {
     }
   }
 });
+
+it("rejects partial neighbor matches on either side of a separated earlier group", () => {
+  const rows = insert(0, 3, 3, 2, 3, 3, 1, 4).insert;
+  const sorted = rows.slice().sort((a, b) => a.localCreatedAt - b.localCreatedAt);
+  for (const start of [0, 1, 3, 4]) {
+    for (const times of [[], [3]]) {
+      const change = { ...insert(start, ...times), remove: 1 };
+      const next = rows.slice();
+      const [removed] = next.splice(start, 1, ...change.insert);
+      const plan = { rows: next, ordered: false, prefix: 4, pending: sorted.slice(4) };
+      const snapshot = structuredClone(plan);
+      expect(advancePlan(plan, change, next, sorted, removed)).toBe(false);
+      expect(plan).toStrictEqual(snapshot);
+    }
+  }
+});
