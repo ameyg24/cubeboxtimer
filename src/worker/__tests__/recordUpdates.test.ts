@@ -618,3 +618,21 @@ it("discards queued tied rows when a different session snapshot is initialized",
   worker.edit(149, 1);
   worker.check();
 });
+
+it("repairs a recent personal best across first write, in-place penalties and deletion", () => {
+  const input = newerFirst();
+  input[139] = fresh(289, 0);
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  for (const penalty of ["DNF", "+2", null] as const) {
+    worker.edit(139, 1, { ...input[139], penalty });
+    const result = worker.request();
+    expect(checked.mock.calls).toEqual([[0]]);
+    expect(result).toStrictEqual(full(input));
+    checked.mockClear();
+  }
+  worker.edit(139, 1);
+  const result = worker.request();
+  expect(checked).not.toHaveBeenCalled();
+  expect(result).toStrictEqual(full(input));
+});
