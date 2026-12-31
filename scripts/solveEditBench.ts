@@ -35,24 +35,24 @@ type Mode = "append" | "penalty" | "undo" | "split" | "batch";
 type Rows = PersistedSolve[];
 
 // Reproduce the immutable operations in useSolveSessions at 65b37c2.
-function edit(old: boolean, mode: Mode, rows: Rows, solve: PersistedSolve, step: number) {
+function edit(old: boolean, mode: Mode, rows: Rows, solve: PersistedSolve, step: number, distance = 0) {
   const { appendSolve, patchSolve, removeSolve } = old && priorOps ? priorOps : currentOps;
   const legacy = old && !priorOps;
-  const last = rows.length - 1;
+  const target = rows.length - 1 - distance;
   switch (mode) {
     case "batch":
       return legacy ? [...[...rows, solve], solve] : appendSolve(appendSolve(rows, solve), solve);
     case "split":
     case "append": return legacy ? [...rows, solve] : appendSolve(rows, solve);
-    case "undo": return legacy ? rows.filter((_, i) => i !== last) : removeSolve(rows, last);
+    case "undo": return legacy ? rows.filter((_, i) => i !== target) : removeSolve(rows, target);
     case "penalty": {
       const patch = { penalty: step % 2 ? "DNF" : "+2" };
-      return legacy ? rows.map((s, i) => i === last ? { ...s, ...patch } : s) : patchSolve(rows, last, patch);
+      return legacy ? rows.map((s, i) => i === target ? { ...s, ...patch } : s) : patchSolve(rows, target, patch);
     }
   }
 }
 
-function receiver(old: boolean, initial: Rows, fixed: Rows[], position: number) {
+function receiver(old: boolean, initial: Rows, fixed: Rows[], position: number, distance = 0) {
   const project = old ? projection.createSessionProjection() : createSessionProjection();
   const message = old ? prior.datasetMessage : datasetMessage;
   const core = old && oldWorker ? oldWorker.createWorkerCore() : createWorkerCore();
@@ -67,7 +67,7 @@ function receiver(old: boolean, initial: Rows, fixed: Rows[], position: number) 
   function run(mode: Mode, solve: PersistedSolve, step: number) {
     const version = step + 1;
     const start = performance.now();
-    if (step) rows = edit(old, mode, rows, solve, step);
+    if (step) rows = edit(old, mode, rows, solve, step, distance);
     const groups = project([...prefix, { id: "active", solves: { [event]: rows } }, ...suffix]);
     const next = { solvesByEvent: groups, competitions };
     const update = message(before, next, version);
@@ -95,7 +95,7 @@ function receiver(old: boolean, initial: Rows, fixed: Rows[], position: number) 
       strictEqual(update.changes.length, 1);
       const { start, remove, insert } = update.changes[0];
       const appended = mode === "batch" ? 2 : mode === "undo" ? 0 : 1;
-      strictEqual(start, offset + rows.length - appended);
+      strictEqual(start, offset + rows.length - appended - distance);
       strictEqual(remove, mode === "penalty" || mode === "undo" ? 1 : 0);
       strictEqual(insert.length, appended);
     }
@@ -109,7 +109,8 @@ function percentiles(values: number[]) {
   return [0.5, 0.95, 0.99].map(q => (1000 * values[Math.ceil(values.length * q) - 1]).toFixed(2)).join("/");
 }
 
-function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1, position = 0, group = 1, separated = false) {
+function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1, position = 0, group = 1, separated = false, distance = 0) {
+  if (distance && mode !== "penalty" && mode !== "undo") throw Error("Expected a correction");
   const data = history(count + warmup + rounds).map((s, i) => ({
     ...s, id: String(i), cubeDimension: event, localCreatedAt: Math.floor(i / group),
   }));
@@ -121,7 +122,8 @@ function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1,
   const width = count / sessions;
   const fixed = Array.from({ length: sessions - 1 }, (_, i) => data.slice(i * width, (i + 1) * width));
   const initial = data.slice(count - width, count);
-  const old = receiver(true, initial, fixed, position), current = receiver(false, initial, fixed, position);
+  const old = receiver(true, initial, fixed, position, distance);
+  const current = receiver(false, initial, fixed, position, distance);
   for (let step = 0; step <= warmup + rounds; step++) {
     const solve = data[count + step - 1];
     const [first, second] = step % 2 ? [old, current] : [current, old];
