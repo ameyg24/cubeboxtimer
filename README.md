@@ -61,6 +61,12 @@ For the same workload with timestamps shared by adjacent pairs, stable
 replay cut median penalty time by **92.1%** and undo time by **90.1%**.
 [See the tie-group limits and hardware counters](docs/architecture/worker-delivery.md#stable-replay-for-tied-timestamps).
 
+For an edit ten solves back, the worker can locate the affected solve
+and replay only the changed suffix. With 100,000 synthetic solves across
+two sessions in Node, median time through the record reply fell **92.1%
+for penalties** and **90.6% for deletions** with unique timestamps.
+[See recent edit timings and where full checks still apply](docs/architecture/worker-delivery.md#repairing-recent-solves).
+
 ## Features
 
 - **WCA-style timer** - start and stop with the spacebar or a tap, with a visual countdown.
@@ -153,6 +159,8 @@ The app is served at http://localhost:5173 (or the port shown in your terminal).
 | `npm run benchmark:kernel` | Compare current and prior Wasm results and replay percentiles |
 | `npm run profile:cpp` | Measure process counters for the prior array, updated array and AVL tree |
 | `npm run benchmark:worker-buffers` | Measure worker array reuse, first writes and record update latency |
+| `npm run benchmark:recent-edits` | Compare recent penalties and deletions across edit distances |
+| `npm run profile:recent-edits` | Measure process counters for edits ten solves back on macOS |
 | `npm run benchmark:ties` | Compare tied updates across group sizes and session layouts |
 | `npm run profile:ties` | Measure CPU and peak memory for paired timestamps on macOS |
 | `npm run benchmark:corrections` | Compare record query and total latency for penalties and undo |
