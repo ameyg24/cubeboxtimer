@@ -744,3 +744,22 @@ it("invalidates a queued tied correction when a session reload splits the group"
   worker.check();
   expect(checked.mock.calls).toEqual(restored.map(row => [row.millis]));
 });
+
+it("matches replay during seeded bursts across multiple earlier groups with repeated IDs", () => {
+  const input = newerFirst().map(s => ({
+    ...s, localCreatedAt: Math.floor((s.localCreatedAt ?? 0) / 5), id: String(s.millis % 3),
+  }));
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  let replacements = 0;
+  for (const [i, sample] of history(210).entries()) {
+    const index = sample.millis % 100;
+    if (i % 7 === 0) worker.edit(index, 1);
+    else {
+      worker.edit(index, 1, { ...input[index], ...sample, millis: i + 1 });
+      replacements++;
+    }
+    if (i % 6 === 5) worker.check();
+  }
+  expect(checked).toHaveBeenCalledTimes(replacements);
+});
