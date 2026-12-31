@@ -698,3 +698,19 @@ it("matches independent replay across bursts of distributed recent edits and ses
   }
   worker.check();
 });
+
+it("reassigns a recent tied record after a penalty and deletion without rescanning durations", () => {
+  const input = newerFirst();
+  for (const [index, id] of ["first", "second", "third"].entries()) {
+    input[137 + index] = { ...fresh(289, 1), id };
+  }
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(137, 1, { ...input[137], penalty: "DNF" });
+  expect(worker.request()).toMatchObject({ currentRecords: { single: { solveId: "second" } } });
+  worker.check();
+  worker.edit(138, 1);
+  expect(worker.request()).toMatchObject({ currentRecords: { single: { solveId: "third" } } });
+  worker.check();
+  expect(checked.mock.calls).toEqual([[1]]);
+});
