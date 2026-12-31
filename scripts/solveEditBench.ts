@@ -184,7 +184,7 @@ function profileCorrections(old: boolean) {
   const data = history(100000).map((s, i) => ({
     ...s, id: String(i), cubeDimension: event, localCreatedAt: ties ? Math.floor(i / 2) : i,
   }));
-  const worker = receiver(old, data.slice(50000), [data.slice(0, 50000)], 0);
+  const worker = receiver(old, data.slice(50000), [data.slice(0, 50000)], 0, recent ? 10 : 0);
   for (let step = 0; step <= 1000; step++) {
     const mode = step <= 500 ? "penalty" : "undo";
     const { rows, result } = worker.run(mode, data[0], step);
