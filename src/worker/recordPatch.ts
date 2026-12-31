@@ -61,20 +61,28 @@ function queueSuffix(
 
 // Stable sorting preserves physical order inside a timestamp tie. Count
 // the old neighbors on both sides of the splice, excluding the new rows.
+function tieNeighbors(change: SolveChange, next: TimedSolve[], time: number) {
+  const { start, remove, insert } = change;
+  let left = 0, right = 0;
+  while (left < start && (next[start - left - 1].localCreatedAt ?? 0) === time) {
+    if (++left + remove > MAX_PATCH_ROWS) return null;
+  }
+  const end = start + insert.length;
+  while (end + right < next.length && (next[end + right].localCreatedAt ?? 0) === time) {
+    if (++right + left + remove > MAX_PATCH_ROWS) return null;
+  }
+  return { left, right };
+}
+
 // The chronological boundary must account for every row at the maximum.
 function advanceTied(
   plan: RecordPlan, change: SolveChange, next: TimedSolve[], previous: TimedSolve[],
   length: number, latest: number
 ): boolean {
+  const neighbors = tieNeighbors(change, next, latest);
+  if (!neighbors) return false;
+  const { left, right } = neighbors;
   const { start, remove, insert } = change;
-  let left = 0, right = 0;
-  while (left < start && (next[start - left - 1].localCreatedAt ?? 0) === latest) {
-    if (++left + remove > MAX_PATCH_ROWS) return false;
-  }
-  const end = start + insert.length;
-  while (end + right < next.length && (next[end + right].localCreatedAt ?? 0) === latest) {
-    if (++right + left + remove > MAX_PATCH_ROWS) return false;
-  }
   const first = length - left - remove - right;
   if (first === length || timeAt(plan, previous, first) !== latest ||
       timeAt(plan, previous, first - 1) >= latest) return false;
