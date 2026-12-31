@@ -113,6 +113,13 @@ function advanceRecent(
     return false;
   }
   if (plan.rows !== next && (plan.rows[change.start].localCreatedAt ?? 0) !== time) return false;
+  // In ordered histories physical positions are already chronological.
+  // They disambiguate equal timestamps without a search.
+  if (plan.ordered) {
+    const cut = change.start;
+    if (length - cut > MAX_PATCH_ROWS || timeAt(plan, previous, cut) !== time) return false;
+    return queueSuffix(plan, next, cut, cut, next.length - cut, true);
+  }
   const index = recentIndex(plan, previous, length, time);
   if (index < 0) return false;
 
