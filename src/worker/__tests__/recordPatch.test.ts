@@ -309,3 +309,17 @@ it("rejects an ambiguous timestamp with a twin just outside the search range", (
   expect(advancePlan(plan, change, rows.slice(1), previous, rows[0])).toBe(false);
   expect(plan).toStrictEqual(snapshot);
 });
+
+it("leaves queued work intact for unsupported recent replacements", () => {
+  const rows = insert(0, 3, 4, 5, 1, 2).insert;
+  const previous = rows.slice(3).concat(rows[0]);
+  const plan = { rows, prefix: 3, ordered: false, pending: rows.slice(1, 3) };
+  const snapshot = structuredClone(plan);
+  const fractional = insert(0, 3);
+  fractional.insert[0].millis = 1.25;
+  for (const patch of [fractional, insert(0, 2), insert(0, 3, 3)]) {
+    const next = [...patch.insert, ...rows.slice(1)];
+    expect(advancePlan(plan, { ...patch, remove: 1 }, next, previous, rows[0])).toBe(false);
+    expect(plan).toStrictEqual(snapshot);
+  }
+});
