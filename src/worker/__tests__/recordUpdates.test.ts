@@ -763,3 +763,16 @@ it("matches replay during seeded bursts across multiple earlier groups with repe
   }
   expect(checked).toHaveBeenCalledTimes(replacements);
 });
+
+it("treats missing and signed zero times as a single earlier group in raw order", () => {
+  const input = newerFirst();
+  input[2] = { ...fresh(0, 1), localCreatedAt: undefined };
+  input[3] = fresh(-0, 1);
+  input[150] = fresh(150);
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(3, 1, fresh(0, 2));
+  worker.edit(2, 1);
+  worker.check();
+  expect(checked.mock.calls).toEqual([[2]]);
+});
