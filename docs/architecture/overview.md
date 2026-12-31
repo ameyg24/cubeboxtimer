@@ -138,6 +138,14 @@ may arrive between record queries. The C++ windows change only on a query.
   later neighbors. It checks that any replacement fits between the two
   sides. Split groups, more than 1,024 old ties or an oversized replay
   queue trigger the full check. See the [tie benchmarks](worker-delivery.md#stable-replay-for-tied-timestamps).
+- For a single earlier deletion or a correction at the same timestamp,
+  the worker can rewind up to 1,024 rows. Ordered input gives the exact
+  position even with ties. Otherwise a binary search checks that the
+  displaced timestamp occurs exactly once in chronological order, including
+  a check just before the search range. The search spans the committed
+  prefix and pending queue. A match inside the queue changes only that
+  queue. A match in the prefix moves the surviving suffix ahead of any
+  queued edits for replay. See [recent edit measurements](worker-delivery.md#repairing-recent-solves).
 - A metadata edit preserves the plan only if all four record fields still
   match at every replaced position. Other edits, backfills, nonfinite
   timestamps or excess pending work require full checking on the next query.
