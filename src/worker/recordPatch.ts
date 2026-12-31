@@ -122,11 +122,16 @@ function advanceRecent(
     if (replacement) plan.pending[offset] = replacement;
     else plan.pending.splice(offset, 1);
   } else {
-    const suffix: TimedSolve[] = [];
-    if (replacement) suffix.push(replacement);
-    for (let i = index + 1; i < plan.prefix; i++) suffix.push(previous[i]);
-    for (const row of plan.pending) suffix.push(row);
-    plan.pending = suffix;
+    // Move the pending rows once to make room for the surviving committed
+    // suffix. The search window bounds the resulting queue to MAX_PATCH_ROWS.
+    const pending = plan.pending;
+    const retained = plan.prefix - index - 1;
+    const gap = retained + change.insert.length;
+    const oldLength = pending.length;
+    pending.length += gap;
+    if (oldLength && gap) pending.copyWithin(gap, 0, oldLength);
+    if (replacement) pending[0] = replacement;
+    for (let i = 0; i < retained; i++) pending[change.insert.length + i] = previous[index + 1 + i];
     plan.prefix = index;
   }
   plan.rows = next;
