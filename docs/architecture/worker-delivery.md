@@ -566,3 +566,52 @@ Instructions retired fell 83.7%, cycles fell 70.6% and peak footprint
 fell 27.2%. These figures include Node startup, input generation,
 validation, garbage collection and both sides of the message exchange.
 They describe whole processes and cannot isolate per-edit allocations.
+
+## Recent edits with shared timestamps
+
+Run `npm run benchmark:recent-ties` with commit `e8649e5` available locally.
+The runner compares that revision's sender and worker with the current pair
+on identical seeded synthetic histories. Each case alternates the order of
+execution for 10 warmup pairs and 301 measured pairs. It compares every
+patch and reply and checks both endpoints against full replay.
+
+Group size is the initial number of adjacent solves per timestamp. The first
+session holds the newest solves. Ten back means ten solves follow the edited
+row. For pairs, distances ten and eleven target the later and earlier member
+respectively. Penalties alternate between DNF and +2. Undo deletes at the
+specified distance, alternating between a pair and its remaining member.
+The separated case moves the earlier member away from its partner.
+
+Local Apple M4, Node 24.13.0. Values are p50/p95/p99 in microseconds. Query
+times only the record request. Total starts with the immutable session edit
+and ends after cloning the reply. It includes projection and patch handling.
+Both sides run in one process, excluding browser scheduling, storage and rendering.
+
+| Initial solves / active session, edit | Prior query | Current query | Prior total | Current total |
+|---|---:|---:|---:|---:|
+| 2000 / 1 of 2 penalty group 2 10 back | 86.12/114.96/165.08 | 15.79/30.12/37.37 | 158.79/208.29/341.33 | 88.87/122.63/162.04 |
+| 25000 / 1 of 2 penalty group 2 10 back | 850.79/915.08/1917.38 | 15.58/28.83/37.13 | 981.00/1076.42/2075.21 | 152.54/183.00/224.75 |
+| 100000 / 1 of 2 penalty group 2 10 back | 3927.67/4857.88/6954.62 | 25.08/50.54/62.92 | 4229.83/5417.58/7375.79 | 343.62/497.42/2559.92 |
+| 100000 / 1 of 2 undo group 2 10 back | 3798.42/3979.54/5982.58 | 27.25/36.67/51.46 | 4141.62/4346.08/6352.04 | 384.42/452.37/2612.58 |
+| 100000 / 1 of 2 penalty group 2 0 back | 15.42/21.00/30.50 | 15.83/20.25/32.25 | 308.54/377.54/3215.33 | 308.00/362.75/3384.96 |
+| 100000 / 1 of 2 penalty group 2 11 back | 3844.04/4219.00/6171.75 | 21.42/33.25/42.71 | 4147.29/6038.38/7195.83 | 311.21/390.00/2104.38 |
+| 100000 / 1 of 2 penalty group 2 1023 back | 3746.13/5553.79/7947.88 | 300.46/348.71/379.46 | 4043.29/6140.38/8489.63 | 588.25/740.96/3769.08 |
+| 100000 / 1 of 2 penalty group 2 1024 back | 3424.17/3867.63/5209.75 | 3440.75/3828.71/5218.25 | 3673.46/4143.13/5457.21 | 3696.33/5140.54/5579.33 |
+| 100000 / 1 of 2 penalty group 1 110 back | 43.04/46.37/64.04 | 42.38/45.04/55.42 | 283.54/322.33/2658.12 | 291.37/325.79/1988.58 |
+| 100000 / 1 of 2 penalty group 8 110 back | 3067.04/3527.33/5120.50 | 39.75/48.71/54.50 | 3333.71/3839.54/5401.46 | 285.00/348.63/1958.92 |
+| 100000 / 1 of 2 penalty group 100 110 back | 2605.54/2847.21/4421.21 | 33.79/39.04/44.13 | 2821.79/3170.92/4698.62 | 243.50/294.50/1741.04 |
+| 100000 / 1 of 2 penalty group 2 10 back separated | 3186.42/3715.04/5477.54 | 3246.08/3736.67/5371.96 | 3431.79/4740.67/5821.12 | 3498.42/4196.08/5970.75 |
+| 100000 / 1 of 1 penalty group 2 10 back | 16.04/17.96/27.00 | 16.00/18.04/28.42 | 201.25/221.62/287.21 | 201.67/228.29/1523.87 |
+
+For two sessions starting at 100,000 solves in pairs, ten solves back,
+median total penalty latency fell 91.9% from 4229.83 to 343.62 µs.
+Median total deletion latency fell 90.7% from 4141.62 to 384.42 µs.
+A repeat measured 3719.75 to 285.08 µs for penalties and
+4286.21 to 453.58 µs for deletions.
+
+Both runs showed slightly higher median total times for separated pairs,
+edits 1,024 solves back and the unique timestamp control. The first two
+require a full history check. The control already used incremental replay.
+The sender still copies the session array. Tail timings varied between
+runs, especially for the ordered single session. The fourth slowest sample
+determines p99. These traces do not estimate how often users encounter ties.
