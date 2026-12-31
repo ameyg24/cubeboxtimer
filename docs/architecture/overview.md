@@ -140,12 +140,19 @@ may arrive between record queries. The C++ windows change only on a query.
   queue trigger the full check. See the [tie benchmarks](worker-delivery.md#stable-replay-for-tied-timestamps).
 - For a single earlier deletion or a correction at the same timestamp,
   the worker can rewind up to 1,024 rows. Ordered input gives the exact
-  position even with ties. Otherwise a binary search checks that the
-  displaced timestamp occurs exactly once in chronological order, including
-  a check just before the search range. The search spans the committed
-  prefix and pending queue. A match inside the queue changes only that
-  queue. A match in the prefix moves the surviving suffix ahead of any
-  queued edits for replay. See [recent edit measurements](worker-delivery.md#repairing-recent-solves).
+  position even with ties. Otherwise a binary search finds the first row
+  at the displaced timestamp across the committed prefix and pending queue.
+  A check just before the search range catches ties spanning its boundary.
+  A match inside the queue changes only that queue. A match in the prefix
+  moves the surviving suffix ahead of any queued edits for replay.
+  See [recent edit measurements](worker-delivery.md#repairing-recent-solves).
+- When several earlier solves share a timestamp, the worker counts equal
+  neighbors on either side of the edit in session order. The count plus
+  the displaced solve must cover the entire chronological group. It checks
+  the last timestamp in that span and the one immediately after it.
+  Stable sorting then places the edited solve at the first matching index
+  plus the number of left neighbors. Split groups still need a full check.
+  See [shared timestamp measurements](worker-delivery.md#recent-edits-with-shared-timestamps).
 - A metadata edit preserves the plan only if all four record fields still
   match at every replaced position. Other edits, backfills, nonfinite
   timestamps or excess pending work require full checking on the next query.
