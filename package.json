@@ -51,6 +51,8 @@
     "benchmark:projection": "vite-node scripts/projectionBench.ts",
     "benchmark:solve-edits": "sh scripts/solveEditBench.sh",
     "benchmark:merged-edits": "sh scripts/solveEditBench.sh --merged",
+    "benchmark:recent-ties": "sh scripts/solveEditBench.sh --recent-ties",
+    "profile:recent-ties": "sh scripts/solveEditBench.sh --recent-ties --profile",
     "benchmark:recent-edits": "sh scripts/solveEditBench.sh --recent",
     "profile:recent-edits": "sh scripts/solveEditBench.sh --recent --profile",
     "benchmark:corrections": "sh scripts/solveEditBench.sh --corrections",
