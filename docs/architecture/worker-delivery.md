@@ -615,3 +615,21 @@ require a full history check. The control already used incremental replay.
 The sender still copies the session array. Tail timings varied between
 runs, especially for the ordered single session. The fourth slowest sample
 determines p99. These traces do not estimate how often users encounter ties.
+
+### Process counters for recent pairs
+
+Run `npm run profile:recent-ties` on macOS. Four process pairs alternate
+the order under `/usr/bin/time -l`. Each process starts with 100,000 solves
+across two sessions with paired timestamps and performs 500 penalty edits
+then 500 deletions ten solves back. It checks full replay at initialization
+and after each phase. Values are medians per version.
+
+| Version | Billion instructions retired | Billion cycles | Peak footprint (MiB) |
+|---|---:|---:|---:|
+| prior | 58.980 | 10.056 | 479.92 |
+| current | 12.214 | 3.384 | 353.30 |
+
+Instructions retired fell 79.3%, cycles fell 66.4% and peak footprint fell
+26.4%. These whole-process measurements include startup, data generation,
+the sender and worker, verification and garbage collection. They cannot
+isolate memory use for an individual edit.
