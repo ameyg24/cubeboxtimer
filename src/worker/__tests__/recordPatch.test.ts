@@ -284,3 +284,28 @@ it("preserves object order when a recent edit crosses any pending boundary", () 
     }
   }
 });
+
+it.each([true, false])("limits recent repair to the replay budget (ordered %s)", ordered => {
+  const previous = insert(0, ...Array.from({ length: MAX_PATCH_ROWS + 1 }, (_, i) => i)).insert;
+  const rows = ordered ? previous.slice() : previous.slice(1).concat(previous[0]);
+  const plan: RecordPlan = { rows, prefix: previous.length, pending: [], ordered };
+  for (const time of [0, 1]) {
+    const start = rows.indexOf(previous[time]);
+    const change = { ...insert(start, time), remove: 1 };
+    const next = rows.slice();
+    next[start] = change.insert[0];
+    expect(advancePlan(plan, change, next, previous, rows[start])).toBe(time === 1);
+    expect(plan.prefix).toBe(time ? 1 : previous.length);
+    expect(plan.pending).toHaveLength(time ? MAX_PATCH_ROWS : 0);
+  }
+});
+
+it("rejects an ambiguous timestamp with a twin just outside the search range", () => {
+  const previous = insert(0, 1, ...Array.from({ length: MAX_PATCH_ROWS }, (_, i) => i + 1)).insert;
+  const rows = previous.slice(1).concat(previous[0]);
+  const plan = { rows, prefix: previous.length - 2, ordered: false, pending: previous.slice(-2) };
+  const snapshot = structuredClone(plan);
+  const change = { ...insert(0), remove: 1 };
+  expect(advancePlan(plan, change, rows.slice(1), previous, rows[0])).toBe(false);
+  expect(plan).toStrictEqual(snapshot);
+});
