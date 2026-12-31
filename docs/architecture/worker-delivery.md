@@ -500,3 +500,51 @@ Retired instructions fell 79.8%, cycles fell 66.9% and peak footprint
 fell 21.9%. The measurements include Node and Vite startup, synthetic
 data generation, validation, sender and worker code and garbage collection.
 They cannot isolate memory allocations for a single edit.
+
+## Repairing recent solves
+
+Run `npm run benchmark:recent-edits` with Git history including
+`4a3fa64`. The benchmark compares the sender and worker from that revision
+with the current pair on the same seeded synthetic data. Each row uses
+10 warmups and 301 measured pairs with alternating execution order.
+Every patch and reply must agree. An independent full replay checks the
+first and last snapshots of each trace.
+
+The active session comes first and contains the newest solves.
+Distance zero means the newest solve, and ten back leaves ten newer solves.
+Penalty updates alternate between DNF and +2. Undo removes a solve at the
+specified distance each time, so the history shrinks. Tied rows use
+adjacent pairs of equal timestamps.
+
+Local Apple M4, Node 24.13.0. Each cell gives p50/p95/p99 in microseconds.
+Query covers the record request alone. Total starts at the immutable edit
+and includes projection, patch handling, record computation and structured
+cloning through the reply. Both workers run in process, excluding browser
+scheduling, storage and UI rendering.
+
+| Initial solves / active session, edit | Prior query | Current query | Prior total | Current total |
+|---|---:|---:|---:|---:|
+| 2000 / 1 of 2 penalty 10 back | 55.71/84.08/117.04 | 10.71/18.79/24.21 | 103.71/146.37/254.42 | 59.25/81.50/107.25 |
+| 25000 / 1 of 2 penalty 10 back | 570.58/720.42/1762.38 | 11.25/20.96/36.29 | 663.12/853.58/1972.29 | 106.42/143.79/262.96 |
+| 100000 / 1 of 2 penalty 10 back | 2332.42/3123.00/3965.92 | 17.04/31.75/35.42 | 2537.62/3548.33/4274.33 | 200.33/289.87/1587.71 |
+| 100000 / 1 of 2 penalty 0 back | 8.83/14.88/24.46 | 8.87/13.67/29.17 | 166.12/275.17/1973.38 | 167.21/243.04/1408.00 |
+| 100000 / 1 of 2 penalty 1 back | 2488.50/4252.54/5432.46 | 17.17/50.17/74.17 | 2724.00/4906.08/7285.33 | 230.50/498.12/2584.67 |
+| 100000 / 1 of 2 penalty 100 back | 2442.04/3249.21/4001.33 | 29.71/39.54/47.71 | 2631.96/3697.83/5024.12 | 217.63/307.42/1780.46 |
+| 100000 / 1 of 2 penalty 1023 back | 2496.58/3121.79/4663.54 | 199.13/253.13/281.46 | 2692.33/4037.96/4918.33 | 396.58/515.33/2770.46 |
+| 100000 / 1 of 2 penalty 1024 back | 2552.87/3959.17/4545.38 | 2646.21/3449.88/4608.25 | 2752.25/4233.08/4843.17 | 2854.12/3981.00/4968.71 |
+| 100000 / 1 of 2 undo 10 back | 2303.79/2802.79/3838.13 | 15.54/25.21/30.12 | 2535.37/3410.54/4334.00 | 239.37/322.25/1655.00 |
+| 100000 / 1 of 1 penalty tied 10 back | 1299.46/2139.79/4839.54 | 13.54/38.38/59.62 | 1459.21/2510.83/5233.79 | 165.33/367.33/1635.62 |
+| 100000 / 1 of 2 penalty tied 10 back | 2308.58/2960.67/3809.75 | 2486.63/3081.12/4045.87 | 2522.17/3665.62/4157.62 | 2678.92/3287.50/4251.33 |
+| 100000 / 1 of 1 penalty 10 back | 1178.21/1542.63/2111.08 | 12.04/20.71/32.46 | 1317.87/1759.08/2929.50 | 142.92/209.50/452.83 |
+
+At 100,000 solves across two sessions, ten back with unique timestamps,
+median total penalty latency fell 92.1% from 2537.62 to 200.33 µs.
+Median total deletion latency fell 90.6% from 2535.37 to 239.37 µs.
+A repeat measured 2571.54 to 204.21 µs for penalties and 2454.63 to
+228.83 µs for deletions.
+
+The worker can replay the affected suffix up to 1,023 solves back.
+At 1,024 back and for ambiguous earlier ties across sessions, it still
+checks the history. Both fallback cases had higher median total latency
+in both runs. Array copies and garbage collection can still affect the
+tail, and only four samples per row reach or exceed p99.
