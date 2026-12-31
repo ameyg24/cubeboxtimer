@@ -203,7 +203,14 @@ if (process.env.EDIT_PROFILE) {
   else profile(old);
 } else {
   if (!createRecordStream()) throw Error("Solve edit benchmark requires the Wasm record kernels");
-  if (recent) {
+  if (recent && ties) {
+    for (const count of [2000, 25000, 100000]) compare(count, "penalty", 2, 0, 2, false, 10);
+    compare(100000, "undo", 2, 0, 2, false, 10);
+    for (const distance of [0, 11, 1023, 1024]) compare(100000, "penalty", 2, 0, 2, false, distance);
+    for (const group of [1, 8, 100]) compare(100000, "penalty", 2, 0, group, false, 110);
+    compare(100000, "penalty", 2, 0, 2, true, 10);
+    compare(100000, "penalty", 1, 0, 2, false, 10);
+  } else if (recent) {
     for (const count of [2000, 25000, 100000]) compare(count, "penalty", 2, 0, 1, false, 10);
     for (const distance of [0, 1, 100, 1023, 1024]) compare(100000, "penalty", 2, 0, 1, false, distance);
     compare(100000, "undo", 2, 0, 1, false, 10);
