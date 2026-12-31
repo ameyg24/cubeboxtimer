@@ -86,6 +86,53 @@ function advanceTied(
   return queueSuffix(plan, next, first + left, start, insert.length + right, false);
 }
 
+// Search only the part of the logical history that fits the replay budget.
+// The committed array can still contain obsolete rows past plan.prefix.
+function recentIndex(plan: RecordPlan, previous: TimedSolve[], length: number, time: number) {
+  let low = Math.max(0, length - MAX_PATCH_ROWS), high = length;
+  while (low < high) {
+    const mid = low + Math.floor((high - low) / 2);
+    if (timeAt(plan, previous, mid) < time) low = mid + 1;
+    else high = mid;
+  }
+  // A tie can straddle the search boundary. Check both neighbors.
+  if (low === length || timeAt(plan, previous, low) !== time ||
+      timeAt(plan, previous, low - 1) === time ||
+      (low + 1 < length && timeAt(plan, previous, low + 1) === time)) return -1;
+  return low;
+}
+
+function advanceRecent(
+  plan: RecordPlan, change: SolveChange, next: TimedSolve[], previous: TimedSolve[],
+  length: number, time: number
+): boolean {
+  // Only a deletion or a replacement preserving chronological position.
+  const replacement = change.insert[0] as TimedSolve | undefined;
+  if (change.insert.length > 1 || !Number.isFinite(time) ||
+      (replacement && ((replacement.localCreatedAt ?? 0) !== time || !canStream(replacement.millis)))) {
+    return false;
+  }
+  if (plan.rows !== next && (plan.rows[change.start].localCreatedAt ?? 0) !== time) return false;
+  const index = recentIndex(plan, previous, length, time);
+  if (index < 0) return false;
+
+  // Retain chronological order even if the session array is interleaved.
+  if (index >= plan.prefix) {
+    const offset = index - plan.prefix;
+    if (replacement) plan.pending[offset] = replacement;
+    else plan.pending.splice(offset, 1);
+  } else {
+    const suffix: TimedSolve[] = [];
+    if (replacement) suffix.push(replacement);
+    for (let i = index + 1; i < plan.prefix; i++) suffix.push(previous[i]);
+    for (const row of plan.pending) suffix.push(row);
+    plan.pending = suffix;
+    plan.prefix = index;
+  }
+  plan.rows = next;
+  return true;
+}
+
 export function advancePlan(
   plan: RecordPlan, change: SolveChange, next: TimedSolve[], previous: TimedSolve[],
   removed?: Pick<TimedSolve, "localCreatedAt">
@@ -104,7 +151,8 @@ export function advancePlan(
   } else if (change.remove) {
     if (change.remove !== 1 || !removed) return false;
     const latest = timeAt(plan, previous, length - 1);
-    if ((removed.localCreatedAt ?? 0) !== latest) return false;
+    const time = removed.localCreatedAt ?? 0;
+    if (time !== latest) return advanceRecent(plan, change, next, previous, length, time);
     if (timeAt(plan, previous, length - 2) === latest) {
       return advanceTied(plan, change, next, previous, length, latest);
     }
