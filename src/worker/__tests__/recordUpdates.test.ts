@@ -680,3 +680,21 @@ it("rechecks ambiguous interleaved ties and supports the next unambiguous correc
   expect(checked.mock.calls).toEqual([[0]]);
   expect(next).toStrictEqual(full(input));
 });
+
+it("matches independent replay across bursts of distributed recent edits and session resets", () => {
+  let input = newerFirst();
+  const worker = scenario(input);
+  for (const [i, sample] of history(240).entries()) {
+    const index = sample.millis % input.length;
+    if (i % 5 === 0) worker.edit(index, 1);
+    else worker.edit(index, 1, { ...input[index], ...sample, id: String(i % 3) });
+    if (i % 6 === 0) worker.edit(index, 0, fresh(500 + i, i));
+    if (i % 7 === 0) worker.check();
+    if (i === 119) {
+      input = rows(320);
+      worker.initialize(input);
+      worker.check();
+    }
+  }
+  worker.check();
+});
