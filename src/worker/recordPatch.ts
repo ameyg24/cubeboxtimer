@@ -96,18 +96,29 @@ function advanceTied(
 
 // Search only the part of the logical history that fits the replay budget.
 // The committed array can still contain obsolete rows past plan.prefix.
-function recentIndex(plan: RecordPlan, previous: TimedSolve[], length: number, time: number) {
+function recentIndex(
+  plan: RecordPlan, previous: TimedSolve[], length: number, time: number,
+  change: SolveChange, next: TimedSolve[]
+) {
   let low = Math.max(0, length - MAX_PATCH_ROWS), high = length;
   while (low < high) {
     const mid = low + Math.floor((high - low) / 2);
     if (timeAt(plan, previous, mid) < time) low = mid + 1;
     else high = mid;
   }
-  // A tie can straddle the search boundary. Check both neighbors.
+  // A group starting outside the search range has no proven first row.
   if (low === length || timeAt(plan, previous, low) !== time ||
-      timeAt(plan, previous, low - 1) === time ||
-      (low + 1 < length && timeAt(plan, previous, low + 1) === time)) return -1;
-  return low;
+      timeAt(plan, previous, low - 1) === time) return -1;
+  if (low + 1 === length || timeAt(plan, previous, low + 1) !== time) return low;
+
+  // A single displaced row plus its physical neighbors must cover the
+  // entire chronological group. A gap would make the stable rank ambiguous.
+  const neighbors = tieNeighbors(change, next, time);
+  if (!neighbors) return -1;
+  const end = low + neighbors.left + 1 + neighbors.right;
+  if (end >= length || timeAt(plan, previous, end - 1) !== time ||
+      timeAt(plan, previous, end) <= time) return -1;
+  return low + neighbors.left;
 }
 
 function advanceRecent(
@@ -128,7 +139,7 @@ function advanceRecent(
     if (length - cut > MAX_PATCH_ROWS || timeAt(plan, previous, cut) !== time) return false;
     return queueSuffix(plan, next, cut, cut, next.length - cut, true);
   }
-  const index = recentIndex(plan, previous, length, time);
+  const index = recentIndex(plan, previous, length, time, change, next);
   if (index < 0) return false;
 
   // Retain chronological order even if the session array is interleaved.
