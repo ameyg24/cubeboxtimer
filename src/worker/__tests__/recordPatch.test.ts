@@ -262,3 +262,25 @@ it("matches stable sorting across all five-row timestamp layouts and pending spl
     }
   }
 });
+
+it("preserves object order when a recent edit crosses any pending boundary", () => {
+  const rows = insert(0, 4, 5, 6, 1, 2, 3).insert;
+  const sorted = rows.slice(3).concat(rows.slice(0, 3));
+  for (const times of [[], [4]]) {
+    const change = { ...insert(0, ...times), remove: 1 };
+    const next = [...change.insert, ...rows.slice(1)];
+    const expected = [...sorted.slice(0, 3), ...change.insert, ...sorted.slice(4)];
+    for (let prefix = 0; prefix <= sorted.length; prefix++) {
+      const pending = sorted.slice(prefix);
+      const plan = { rows, prefix, pending, ordered: false };
+      // Poison the obsolete part of the last committed version.
+      const previous = sorted.slice(0, prefix).concat(insert(0, 7, 8, 9).insert);
+      expect(advancePlan(plan, change, next, previous, rows[0])).toBe(true);
+      expect(plan.pending).toBe(pending);
+      expect(plan.rows).toBe(next);
+      const actual = previous.slice(0, plan.prefix).concat(pending);
+      expect(actual).toHaveLength(expected.length);
+      expected.forEach((row, i) => expect(actual[i]).toBe(row));
+    }
+  }
+});
