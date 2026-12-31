@@ -636,3 +636,19 @@ it("repairs a recent personal best across first write, in-place penalties and de
   expect(checked).not.toHaveBeenCalled();
   expect(result).toStrictEqual(full(input));
 });
+
+it("combines pending corrections, removals and appends before a single rewind", () => {
+  const input = newerFirst();
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(150, 0, fresh(300, 8), fresh(301, 7));
+  worker.edit(148, 1, fresh(298, 6));
+  worker.edit(150, 1, fresh(300, 5));
+  worker.edit(147, 1);
+  worker.edit(147, 1);
+  worker.edit(120, 1, fresh(270, 4));
+  const result = worker.request();
+  expect(checked.mock.calls).toEqual([[8], [7], [6], [5], [4]]);
+  expect(result).toStrictEqual(full(input));
+  worker.check();
+});
