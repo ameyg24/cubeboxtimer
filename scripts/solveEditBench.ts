@@ -116,8 +116,10 @@ function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1,
     ...s, id: String(i), cubeDimension: event, localCreatedAt: Math.floor(i / group),
   }));
   if (separated) {
-    // Keep exactly two maxima but place the other one across a gap.
-    const earlier = count - 2, other = count / 2;
+    // Keep the edited row in place and move its equal-time predecessor.
+    const earlier = count - distance - 2, other = count / 2;
+    strictEqual(data[earlier].localCreatedAt, data[earlier + 1].localCreatedAt);
+    if (data[other].localCreatedAt === data[earlier].localCreatedAt) throw Error("Expected a gap");
     [data[earlier], data[other]] = [data[other], data[earlier]];
   }
   const width = count / sessions;
