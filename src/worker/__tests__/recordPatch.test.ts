@@ -323,3 +323,26 @@ it("leaves queued work intact for unsupported recent replacements", () => {
     expect(plan).toStrictEqual(snapshot);
   }
 });
+
+it("locates each earlier tie across all committed and pending splits", () => {
+  const rows = insert(0, 3, 3, 3, 1, 4, 2).insert;
+  const sorted = rows.slice().sort((a, b) => a.localCreatedAt - b.localCreatedAt);
+  for (const start of [0, 1, 2]) {
+    for (const times of [[], [3]]) {
+      const change = { ...insert(start, ...times), remove: 1 };
+      const next = rows.slice();
+      const [removed] = next.splice(start, 1, ...change.insert);
+      const expected = next.slice().sort((a, b) => a.localCreatedAt - b.localCreatedAt);
+      for (let prefix = 0; prefix <= sorted.length; prefix++) {
+        const pending = sorted.slice(prefix);
+        const previous = sorted.slice(0, prefix).concat(insert(0, 8, 9).insert);
+        const plan = { rows, ordered: false, prefix, pending };
+        expect(advancePlan(plan, change, next, previous, removed)).toBe(true);
+        expect(plan.prefix).toBe(Math.min(prefix, 2 + start));
+        const actual = previous.slice(0, plan.prefix).concat(plan.pending);
+        expect(actual).toHaveLength(expected.length);
+        expected.forEach((row, i) => expect(actual[i]).toBe(row));
+      }
+    }
+  }
+});
