@@ -362,3 +362,15 @@ it("rejects partial neighbor matches on either side of a separated earlier group
     }
   }
 });
+
+it.each([0, 1])("checks the first tie against the replay limit with %i excess rows", excess => {
+  const rows = insert(0, 2, 2, ...Array(MAX_PATCH_ROWS - 2 + excess).fill(3), 1).insert;
+  const previous = [rows[rows.length - 1], ...rows.slice(0, -1)];
+  const plan: RecordPlan = { rows, ordered: false, prefix: rows.length, pending: [] };
+  const change = { ...insert(1, 2), remove: 1 };
+  const next = rows.slice();
+  next[1] = change.insert[0];
+  expect(advancePlan(plan, change, next, previous, rows[1])).toBe(excess === 0);
+  expect(plan.prefix).toBe(excess ? rows.length : 2);
+  expect(plan.pending).toHaveLength(excess ? 0 : MAX_PATCH_ROWS - 1);
+});
