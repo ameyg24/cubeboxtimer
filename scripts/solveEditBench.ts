@@ -24,6 +24,7 @@ const priorOps: typeof currentOps | undefined = merged
   ? await import(`${root}/storage/solveEdits.ts`) : undefined;
 
 // Earlier sender-only comparisons deliberately share the current core.
+const recent = process.env.EDIT_RECENT === "1";
 const ties = process.env.EDIT_TIES === "1";
 const corrections = process.env.EDIT_CORRECTIONS === "1";
 const oldWorker: typeof import("../src/worker/analyticsWorkerCore") | undefined = corrections
@@ -140,7 +141,8 @@ function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1,
   const values = [old[phase], current[phase], old.total, current.total].map(percentiles);
   const layout = merged ? ` / ${position + 1} of ${sessions}` : "";
   const detail = ties ? ` group ${group}` : group > 1 ? " tied" : "";
-  const label = `${count}${layout} ${mode}${detail}${separated ? " separated" : ""}`;
+  const age = recent ? ` ${distance} back` : "";
+  const label = `${count}${layout} ${mode}${detail}${age}${separated ? " separated" : ""}`;
   process.stdout.write(`| ${label} | ${values.join(" | ")} |\n`);
 }
 
@@ -199,7 +201,13 @@ if (process.env.EDIT_PROFILE) {
   else profile(old);
 } else {
   if (!createRecordStream()) throw Error("Solve edit benchmark requires the Wasm record kernels");
-  if (ties) {
+  if (recent) {
+    for (const count of [2000, 25000, 100000]) compare(count, "penalty", 2, 0, 1, false, 10);
+    for (const distance of [0, 1, 100, 1023, 1024]) compare(100000, "penalty", 2, 0, 1, false, distance);
+    compare(100000, "undo", 2, 0, 1, false, 10);
+    for (const sessions of [1, 2]) compare(100000, "penalty", sessions, 0, 2, false, 10);
+    compare(100000, "penalty", 1, 0, 1, false, 10);
+  } else if (ties) {
     for (const count of [2000, 25000, 100000]) compare(count, "penalty", 2, 0, 2);
     for (const group of [1, 8, 100, 2000]) compare(100000, "penalty", 2, 0, group);
     compare(100000, "undo", 2, 0, 2);
