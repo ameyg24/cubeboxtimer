@@ -228,3 +228,20 @@ it("rejects invalid repair positions and lengths before changing the live stream
   stream.push(solves[0]);
   expect(stream.snapshot()).toStrictEqual(computeRecordHistory([...solves, solves[0]]));
 });
+
+it("restores all four live windows after a neutral repair followed by faster appends", () => {
+  const rows = solves.map((s, i) => ({ ...s, millis: i < 200 ? 20000 : 15000, penalty: null }));
+  const stream = createRecordStream()!;
+  rows.forEach(row => stream.push(row));
+  // A neutral change in the first plateau, followed by the first faster window.
+  rows[100] = { ...rows[100], millis: 23000 };
+  stream.repair(rows, 100);
+  for (let i = 1; i <= 100; ++i) {
+    const row = { ...rows[0], id: "append-" + i, millis: 10000, localCreatedAt: 319 + i };
+    rows.push(row);
+    stream.push(row);
+    if ([1, 5, 12, 50, 100].includes(i)) {
+      expect(stream.snapshot()).toStrictEqual(computeRecordHistory(rows));
+    }
+  }
+});
