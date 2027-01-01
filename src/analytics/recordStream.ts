@@ -14,9 +14,13 @@ export function createRecordStream() {
 
   function marksBefore(events: number) {
     const marks = emptyHistory().currentRecords;
-    for (let i = 0; i < events; ++i) {
+    // Materialize at most one mark per record type, even on dense timelines.
+    let missing = RECORD_TYPES.length;
+    for (let i = events - 1; i >= 0 && missing; --i) {
       const { recordType, valueMs, timestamp, solveId } = result.history[i];
+      if (marks[recordType]) continue;
       marks[recordType] = { valueMs, timestamp, solveId };
+      missing--;
     }
     return marks;
   }
