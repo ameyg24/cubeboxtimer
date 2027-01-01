@@ -145,3 +145,25 @@ it("keeps retained marks exact through repeated corrections of the same solve", 
     expect(stream.snapshot()).toEqual(retained);
   }
 });
+
+it.each([false, true])("limits a record-neutral edit to affected endings (delete %s)", deleted => {
+  const kernel = wasm.createRecordKernel()!;
+  const pushRecords = vi.fn(kernel.pushRecords);
+  const factory = vi.spyOn(wasm, "createRecordKernel").mockReturnValue({
+    pushRecords, seedRecords: kernel.seedRecords, resetRecords: kernel.resetRecords, recordBest: kernel.recordBest,
+  });
+  try {
+    const stream = createRecordStream()!;
+    const rows = solves.map(s => ({ ...s, millis: 10000, penalty: null }));
+    rows.forEach(s => stream.push(s));
+    pushRecords.mockClear();
+    if (deleted) rows.splice(125, 1);
+    else rows[125] = { ...rows[125], millis: 12000 };
+    stream.repair(rows, 125);
+    expect(pushRecords).toHaveBeenCalledTimes(deleted ? 99 : 100);
+    expect(factory).toHaveBeenCalledTimes(1);
+    expect(stream.snapshot()).toStrictEqual(computeRecordHistory(rows));
+  } finally {
+    factory.mockRestore();
+  }
+});
