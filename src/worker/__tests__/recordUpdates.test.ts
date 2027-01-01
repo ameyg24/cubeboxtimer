@@ -796,3 +796,26 @@ it("keeps a historical edit lazy and validates no unchanged solves on query", ()
   worker.check();
   expect(checked.mock.calls).toEqual([[2]]);
 });
+
+it("compares the original committed history after a second structural edit before query", () => {
+  const input = historicalRows();
+  const worker = scenario(input);
+  worker.edit(20, 1, fresh(1320, 0));
+  worker.edit(40, 1);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.check();
+  expect(checked).toHaveBeenCalledTimes(input.length);
+  worker.edit(20, 1);
+  worker.check();
+});
+
+it("avoids a historical shortcut with an unqueried append or truncated prefix", () => {
+  const input = historicalRows();
+  const worker = scenario(input);
+  worker.edit(1300, 0, fresh(2600, 1));
+  worker.edit(40, 1, fresh(1340, 2));
+  worker.check();
+  worker.edit(1300, 1);
+  worker.edit(40, 1);
+  worker.check();
+});
