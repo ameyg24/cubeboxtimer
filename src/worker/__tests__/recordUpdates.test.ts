@@ -776,3 +776,23 @@ it("treats missing and signed zero times as a single earlier group in raw order"
   worker.check();
   expect(checked.mock.calls).toEqual([[2]]);
 });
+
+function historicalRows() {
+  const input = rows(2600);
+  return input.slice(1300).concat(input.slice(0, 1300));
+}
+
+it("keeps a historical edit lazy and validates no unchanged solves on query", () => {
+  const input = historicalRows();
+  const worker = scenario(input);
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.edit(120, 1, fresh(1420, 1));
+  checked.mockClear();
+  worker.check();
+  worker.edit(120, 1);
+  worker.check();
+  expect(checked).not.toHaveBeenCalled();
+  worker.edit(1299, 0, fresh(2600, 2));
+  worker.check();
+  expect(checked.mock.calls).toEqual([[2]]);
+});
