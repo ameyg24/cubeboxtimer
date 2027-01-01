@@ -215,3 +215,16 @@ it("shifts later record positions through deletion and restores the correct rewi
   stream.rewind(rows);
   expect(stream.snapshot()).toStrictEqual(computeRecordHistory(rows));
 });
+
+it("rejects invalid repair positions and lengths before changing the live stream", () => {
+  const stream = createRecordStream()!;
+  solves.forEach(s => stream.push(s));
+  const expected = stream.snapshot();
+  for (const index of [-1, 1.5, NaN, solves.length - 100]) {
+    expect(() => stream.repair(solves, index)).toThrow(RangeError);
+  }
+  expect(() => stream.repair(solves.slice(2), 100)).toThrow(RangeError);
+  expect(stream.snapshot()).toStrictEqual(expected);
+  stream.push(solves[0]);
+  expect(stream.snapshot()).toStrictEqual(computeRecordHistory([...solves, solves[0]]));
+});
