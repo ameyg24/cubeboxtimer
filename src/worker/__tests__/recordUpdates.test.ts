@@ -876,3 +876,13 @@ it("rechecks retimed and fractional historical solves before resuming integer re
   worker.edit(60, 1);
   worker.check();
 });
+
+it("retains a deferred historical replacement across a metadata-only change", () => {
+  const input = historicalRows();
+  const worker = scenario(input);
+  worker.edit(130, 1, fresh(1430, 1));
+  worker.edit(130, 1, { ...input[130], note: "practice" });
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.check();
+  expect(checked).not.toHaveBeenCalled();
+});
