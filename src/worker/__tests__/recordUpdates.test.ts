@@ -819,3 +819,17 @@ it("avoids a historical shortcut with an unqueried append or truncated prefix", 
   worker.edit(40, 1);
   worker.check();
 });
+
+it("drops a deferred historical deletion on event switches and session replacement", () => {
+  const input = historicalRows();
+  const worker = scenario(input);
+  const other = rows(2600);
+  worker.initialize(input, other);
+  worker.check();
+  worker.edit(30, 1);
+  expect(worker.request("B")).toStrictEqual(full(other));
+  worker.check();
+  worker.edit(60, 1, fresh(1361, 0));
+  worker.initialize(rows(2599));
+  worker.check();
+});
