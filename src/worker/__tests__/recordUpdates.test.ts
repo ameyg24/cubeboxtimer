@@ -833,3 +833,19 @@ it("drops a deferred historical deletion on event switches and session replaceme
   worker.initialize(rows(2599));
   worker.check();
 });
+
+it("preserves stable order for old pairs and rechecks a split pair", () => {
+  const input = historicalRows();
+  input[60] = fresh(1361, 1);
+  input[61] = { ...fresh(1361, 1), id: "later" };
+  input[150] = input[170] = fresh(1470, 2);
+  const worker = scenario(input);
+  worker.edit(60, 1, { ...input[60], penalty: "DNF" });
+  const checked = vi.spyOn(wasm, "canStream");
+  worker.check();
+  expect(checked).not.toHaveBeenCalled();
+  expect(worker.request()).toMatchObject({ currentRecords: { single: { solveId: "later" } } });
+  worker.edit(170, 1);
+  worker.check();
+  expect(checked).toHaveBeenCalledTimes(input.length);
+});
