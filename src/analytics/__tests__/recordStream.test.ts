@@ -200,3 +200,18 @@ it("compares a new single with the threshold at the edit even if a later solve i
   stream.repair(rows, 130);
   expect(stream.snapshot()).toStrictEqual(computeRecordHistory(rows));
 });
+
+it("shifts later record positions through deletion and restores the correct rewind boundary", () => {
+  const rows = solves.map((s, i) => ({ ...s, millis: i === 250 ? 100 : 10000, penalty: null }));
+  const stream = createRecordStream()!;
+  rows.forEach(s => stream.push(s));
+  rows.splice(150, 1);
+  stream.repair(rows, 150);
+  rows.length = 250;
+  stream.rewind(rows);
+  expect(stream.snapshot().currentRecords.single?.solveId).toBe("250");
+  expect(stream.snapshot()).toStrictEqual(computeRecordHistory(rows));
+  rows.pop();
+  stream.rewind(rows);
+  expect(stream.snapshot()).toStrictEqual(computeRecordHistory(rows));
+});
