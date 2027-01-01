@@ -24,6 +24,7 @@ const priorOps: typeof currentOps | undefined = merged
   ? await import(`${root}/storage/solveEdits.ts`) : undefined;
 
 // Earlier sender-only comparisons deliberately share the current core.
+const historical = process.env.EDIT_HISTORICAL === "1";
 const recent = process.env.EDIT_RECENT === "1";
 const ties = process.env.EDIT_TIES === "1";
 const corrections = process.env.EDIT_CORRECTIONS === "1";
@@ -197,7 +198,8 @@ function profileCorrections(old: boolean) {
   const data = history(100000).map((s, i) => ({
     ...s, id: String(i), cubeDimension: event, localCreatedAt: ties ? Math.floor(i / 2) : i,
   }));
-  const worker = receiver(old, data.slice(50000), [data.slice(0, 50000)], 0, recent ? 10 : 0);
+  const distance = historical ? 4096 : recent ? 10 : 0;
+  const worker = receiver(old, data.slice(50000), [data.slice(0, 50000)], 0, distance);
   for (let step = 0; step <= 1000; step++) {
     const mode = step <= 500 ? "penalty" : "undo";
     const { rows, result } = worker.run(mode, data[0], step);
@@ -214,7 +216,15 @@ if (process.env.EDIT_PROFILE) {
   else profile(old);
 } else {
   if (!createRecordStream()) throw Error("Solve edit benchmark requires the Wasm record kernels");
-  if (recent && ties) {
+  if (historical) {
+    for (const count of [10000, 25000, 100000]) compare(count, "penalty", 2, 0, 1, false, 4096);
+    compare(100000, "undo", 2, 0, 1, false, 4096);
+    for (const distance of [10, 1023, 1024, 16384, 32768]) compare(100000, "penalty", 2, 0, 1, false, distance);
+    compare(100000, "penalty", 2, 0, 1, false, 4096, true);
+    compare(100000, "penalty", 2, 0, 2, false, 4096);
+    compare(100000, "penalty", 2, 0, 2, true, 4096);
+    compare(100000, "penalty", 1, 0, 1, false, 4096);
+  } else if (recent && ties) {
     for (const count of [2000, 25000, 100000]) compare(count, "penalty", 2, 0, 2, false, 10);
     compare(100000, "undo", 2, 0, 2, false, 10);
     for (const distance of [0, 11, 1023, 1024]) compare(100000, "penalty", 2, 0, 2, false, distance);
