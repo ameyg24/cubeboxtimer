@@ -108,7 +108,8 @@ Interleaved sessions first go through a stable chronological sort.
 
 For a successful patch the worker can often skip both scans. The
 [record update plan](../../src/worker/recordPatch.ts) describes the current
-chronological history as a committed prefix plus at most 1,024 pending rows.
+chronological history as a committed prefix plus at most 1,024 pending rows,
+or a committed history with one deferred older edit.
 Only the matching worker-owned array can consume this plan. Multiple updates
 may arrive between record queries. The C++ windows change only on a query.
 
@@ -139,7 +140,7 @@ may arrive between record queries. The C++ windows change only on a query.
   sides. Split groups, more than 1,024 old ties or an oversized replay
   queue trigger the full check. See the [tie benchmarks](worker-delivery.md#stable-replay-for-tied-timestamps).
 - For a single earlier deletion or a correction at the same timestamp,
-  the worker can rewind up to 1,024 rows. Ordered input gives the exact
+  the pending queue can replay up to 1,024 rows. Ordered input gives the exact
   position even with ties. Otherwise a binary search finds the first row
   at the displaced timestamp across the committed prefix and pending queue.
   A check just before the search range catches ties spanning its boundary.
@@ -153,6 +154,12 @@ may arrive between record queries. The C++ windows change only on a query.
   Stable sorting then places the edited solve at the first matching index
   plus the number of left neighbors. Split groups still need a full check.
   See [shared timestamp measurements](worker-delivery.md#recent-edits-with-shared-timestamps).
+- For an isolated edit at least 1,024 solves back, the worker can instead
+  retain a single replacement or deletion at a known chronological index.
+  It uses the raw index for ordered rows or searches the committed history
+  and verifies tie order for merged sessions. The committed array and
+  stream stay untouched until a query. Another structural change before
+  that query invalidates the deferred edit and requires exact comparison.
 - A metadata edit preserves the plan only if all four record fields still
   match at every replaced position. Other edits, backfills, nonfinite
   timestamps or excess pending work require full checking on the next query.
@@ -172,6 +179,22 @@ the changed suffix. Position-based checkpoints handle
 repeated IDs and timestamps. Switching the requested event, removing an event
 or restarting the worker drops the state. Short histories, unsupported times
 and unavailable Wasm use full replay.
+
+For an older edit, the [record stream](../../src/analytics/recordStream.ts)
+can stop replay early. A replacement at index i can affect only windows
+ending at i through i + 99. Deleting i removes that ending and leaves at
+most 99 later affected endings. Subsequent windows have identical inputs.
+The stream checks whether the old interval contains any record. If it does
+not, the worker restores thresholds from just before i and checks the
+changed interval for new records. If either timeline has a record in that
+interval, the worker replays from i to the end because later thresholds
+can differ. Otherwise it retains the timeline, adjusts positions after a
+deletion and seeds the live tail for the next append.
+
+This bounds the number of affected window endings for edits that leave
+the interval free of records. Scanning and copying the record timeline
+still costs up to O(P), and deleting a row shifts later array entries.
+See [timings and fallback cases](worker-delivery.md#historical-record-repair).
 
 The cache retains four fields per solve plus one position per personal record.
 It references the worker's existing array and queues only bounded extra row
