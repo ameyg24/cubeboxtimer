@@ -94,13 +94,13 @@ function advanceTied(
   return queueSuffix(plan, next, first + left, start, insert.length + right, false);
 }
 
-// Search only the part of the logical history that fits the replay budget.
+// Binary search the requested range of the logical history.
 // The committed array can still contain obsolete rows past plan.prefix.
-function recentIndex(
+function chronologicalIndex(
   plan: RecordPlan, previous: TimedSolve[], length: number, time: number,
-  change: SolveChange, next: TimedSolve[]
+  change: SolveChange, next: TimedSolve[], low: number
 ) {
-  let low = Math.max(0, length - MAX_PATCH_ROWS), high = length;
+  let high = length;
   while (low < high) {
     const mid = low + Math.floor((high - low) / 2);
     if (timeAt(plan, previous, mid) < time) low = mid + 1;
@@ -139,7 +139,8 @@ function advanceRecent(
     if (length - cut > MAX_PATCH_ROWS || timeAt(plan, previous, cut) !== time) return false;
     return queueSuffix(plan, next, cut, cut, next.length - cut, true);
   }
-  const index = recentIndex(plan, previous, length, time, change, next);
+  const index = chronologicalIndex(plan, previous, length, time, change, next,
+    Math.max(0, length - MAX_PATCH_ROWS));
   if (index < 0) return false;
 
   // Retain chronological order even if the session array is interleaved.
@@ -199,4 +200,25 @@ export function advancePlan(
     ? orderedBatch(change, boundary, physicalTail)
     : chronologicalAppend(change, length, boundary);
   return !!added && queueSuffix(plan, next, cut, change.start, added.length, orderedTail);
+}
+
+// Only an isolated edit to a committed stream can skip the pending queue.
+// The caller has already tried the cheaper recent suffix path.
+export function historicalIndex(
+  plan: RecordPlan, change: SolveChange, next: TimedSolve[], previous: TimedSolve[],
+  removed?: Pick<TimedSolve, "localCreatedAt">
+): number {
+  const length = previous.length;
+  if (length <= MAX_PATCH_ROWS || plan.prefix !== length || plan.pending.length ||
+      !removed || change.remove !== 1 || change.insert.length > 1 ||
+      next.length !== length - 1 + change.insert.length) return -1;
+  const time = removed.localCreatedAt ?? 0;
+  const row = change.insert[0] as TimedSolve | undefined;
+  if (!Number.isFinite(time) || (row && ((row.localCreatedAt ?? 0) !== time || !canStream(row.millis)))) {
+    return -1;
+  }
+  if (plan.rows !== next && (plan.rows[change.start].localCreatedAt ?? 0) !== time) return -1;
+  const index = plan.ordered ? change.start : chronologicalIndex(plan, previous, length, time, change, next, 0);
+  if (index < 0 || length - index <= MAX_PATCH_ROWS || timeAt(plan, previous, index) !== time) return -1;
+  return index;
 }
