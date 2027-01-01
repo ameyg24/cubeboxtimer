@@ -863,3 +863,16 @@ it("matches full replay after seeded historical corrections, deletions and appen
     worker.check();
   }
 });
+
+it("rechecks retimed and fractional historical solves before resuming integer replay", () => {
+  const input = historicalRows();
+  const worker = scenario(input);
+  worker.edit(60, 1, fresh(1360, 1.5));
+  worker.check();
+  worker.edit(60, 1, fresh(1360, 1));
+  worker.check();
+  worker.edit(60, 1, fresh(5, 0));
+  worker.check();
+  worker.edit(60, 1);
+  worker.check();
+});
