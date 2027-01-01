@@ -167,3 +167,21 @@ it.each([false, true])("limits a record-neutral edit to affected endings (delete
     factory.mockRestore();
   }
 });
+
+it("detects an average first set on the very last affected ending", () => {
+  const rows = solves.map((s, i) => ({
+    ...s, millis: i < 50 ? 1 : 10000,
+    penalty: i < 50 || (i >= 156 && i < 250) ? null : "DNF" as const,
+  }));
+  const stream = createRecordStream()!;
+  rows.forEach(s => stream.push(s));
+  expect(stream.snapshot().currentRecords.ao100).toBeNull();
+  // Five other DNFs fit the trim only when all 100 rows are present.
+  rows[150] = { ...rows[150], penalty: null };
+  stream.repair(rows, 150);
+  expect(stream.snapshot().currentRecords.ao100?.solveId).toBe("249");
+  expect(stream.snapshot()).toStrictEqual(computeRecordHistory(rows));
+  rows[150] = { ...rows[150], penalty: "DNF" };
+  stream.repair(rows, 150);
+  expect(stream.snapshot()).toStrictEqual(computeRecordHistory(rows));
+});
