@@ -684,3 +684,21 @@ in both runs. At 1,023 back the existing queue still replays 1,024 rows.
 That can take longer than checking just the affected windows for an older
 edit. These measurements do not establish an optimal crossover or how
 often users change records. Tail timings can vary with garbage collection.
+
+### Process counters for historical corrections
+
+Run `npm run profile:historical` on macOS. Four process pairs alternate
+the order of the two versions under `/usr/bin/time -l`. Each starts at
+100,000 synthetic solves across two sessions and applies 500 penalty
+edits followed by 500 deletions, all 4,096 solves back. Full replay checks
+initialization and each phase boundary. Values are medians per version.
+
+| Version | Billion instructions retired | Billion cycles | Peak footprint (MiB) |
+|---|---:|---:|---:|
+| prior | 84.742 | 15.547 | 626.08 |
+| current | 12.531 | 3.583 | 356.62 |
+
+Retired instructions fell 85.2%, cycles fell 77.0% and peak footprint fell
+43.0%. The counters include startup, synthetic input generation, validation,
+garbage collection and both sides of the worker exchange. Peak footprint
+describes the whole process and cannot isolate memory allocated per edit.
