@@ -1,6 +1,6 @@
 import { deepStrictEqual, strictEqual } from "node:assert";
 import { performance } from "node:perf_hooks";
-import { computeRecordHistory, toChronological, type TimedSolve } from "../src/analytics/records";
+import { computeRecordHistory, toChronological, type RecordHistoryResult, type TimedSolve } from "../src/analytics/records";
 import { createRecordStream } from "../src/analytics/recordStream";
 import * as currentOps from "../src/storage/solveEdits";
 import type { PersistedSolve } from "../src/storage/types";
@@ -110,11 +110,17 @@ function percentiles(values: number[]) {
   return [0.5, 0.95, 0.99].map(q => (1000 * values[Math.ceil(values.length * q) - 1]).toFixed(2)).join("/");
 }
 
-function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1, position = 0, group = 1, separated = false, distance = 0) {
+function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1, position = 0, group = 1, separated = false, distance = 0, forceRecord = false) {
   if (distance && mode !== "penalty" && mode !== "undo") throw Error("Expected a correction");
   const data = history(count + warmup + rounds).map((s, i) => ({
     ...s, id: String(i), cubeDimension: event, localCreatedAt: Math.floor(i / group),
   }));
+  if (forceRecord) {
+    // Alternate between a disqualification and a new best even with +2.
+    const target = data[count - distance - 1];
+    target.millis = 1;
+    target.penalty = null;
+  }
   if (separated) {
     // Keep the edited row in place and move its equal-time predecessor.
     const earlier = count - distance - 2, other = count / 2;
@@ -134,6 +140,11 @@ function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1,
     const b = second.run(mode, solve, step);
     deepStrictEqual(a.update, b.update);
     deepStrictEqual(a.result, b.result);
+    if (forceRecord && step) {
+      const records = a.result.results.recordHistory as RecordHistoryResult;
+      const best = records.currentRecords.single;
+      strictEqual(best?.solveId === String(count - distance - 1), step % 2 === 0);
+    }
     if (!step || step === warmup + rounds) {
       deepStrictEqual(a.rows, b.rows);
       deepStrictEqual(a.result.results.recordHistory, computeRecordHistory(toChronological(a.rows as TimedSolve[])));
@@ -144,7 +155,7 @@ function compare(count: number, mode: Mode, sessions = mode === "split" ? 2 : 1,
   const layout = merged ? ` / ${position + 1} of ${sessions}` : "";
   const detail = ties ? ` group ${group}` : group > 1 ? " tied" : "";
   const age = recent ? ` ${distance} back` : "";
-  const label = `${count}${layout} ${mode}${detail}${age}${separated ? " separated" : ""}`;
+  const label = `${count}${layout} ${mode}${detail}${age}${forceRecord ? " PB" : ""}${separated ? " separated" : ""}`;
   process.stdout.write(`| ${label} | ${values.join(" | ")} |\n`);
 }
 
