@@ -849,3 +849,17 @@ it("preserves stable order for old pairs and rechecks a split pair", () => {
   worker.check();
   expect(checked).toHaveBeenCalledTimes(input.length);
 });
+
+it("matches full replay after seeded historical corrections, deletions and appends", () => {
+  const input = rows(1800);
+  const worker = scenario(input);
+  for (const [i, sample] of history(120).entries()) {
+    const index = sample.millis % 680;
+    if (i % 6 === 0) worker.edit(index, 1);
+    else if (i % 6 === 1) worker.edit(input.length, 0, fresh(2000 + i, sample.millis));
+    else worker.edit(index, 1, {
+      ...input[index], ...sample, id: String(i % 7), millis: i % 11 ? sample.millis : 200 - i,
+    });
+    worker.check();
+  }
+});
