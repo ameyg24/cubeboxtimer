@@ -1,5 +1,5 @@
 import { AVERAGE_WINDOWS, emptyHistory, recordIfFaster, RECORD_TYPES } from "./records";
-import type { RecordHistoryResult, TimedSolve } from "./records";
+import type { CurrentRecords, RecordHistoryResult, TimedSolve } from "./records";
 import { createRecordKernel, penaltyCode } from "./rollingWasm";
 import { effectiveMillis, isValidSolve } from "./time";
 
@@ -11,6 +11,26 @@ export function createRecordStream() {
   // Map each PB to its chronological position, even when IDs or timestamps repeat.
   const positions: number[] = [];
   let count = 0;
+
+  function marksBefore(events: number) {
+    const marks = emptyHistory().currentRecords;
+    for (let i = 0; i < events; ++i) {
+      const { recordType, valueMs, timestamp, solveId } = result.history[i];
+      marks[recordType] = { valueMs, timestamp, solveId };
+    }
+    return marks;
+  }
+
+  const seed = (rows: TimedSolve[], end: number, marks: CurrentRecords) => {
+    kernel.resetRecords(marks.ao5?.valueMs ?? -1, marks.ao12?.valueMs ?? -1,
+      marks.ao50?.valueMs ?? -1, marks.ao100?.valueMs ?? -1);
+    // Each window needs at most its last n-1 inputs.
+    for (let i = Math.max(0, end - 99); i < end; ++i) {
+      if (!kernel.seedRecords(rows[i].millis, penaltyCode(rows[i].penalty), end - i)) {
+        throw new RangeError("Rejected record seed");
+      }
+    }
+  };
 
   return {
     push(solve: TimedSolve) {
@@ -34,20 +54,8 @@ export function createRecordStream() {
       count = prefix.length;
       while (positions.length && positions[positions.length - 1] >= count) positions.pop();
       result.history.length = positions.length;
-      result.currentRecords = emptyHistory().currentRecords;
-      for (const { recordType, valueMs, timestamp, solveId } of result.history) {
-        result.currentRecords[recordType] = { valueMs, timestamp, solveId };
-      }
-      const marks = result.currentRecords;
-      kernel.resetRecords(marks.ao5?.valueMs ?? -1, marks.ao12?.valueMs ?? -1,
-        marks.ao50?.valueMs ?? -1, marks.ao100?.valueMs ?? -1);
-      // The longest window needs 99 retained solves. C++ routes each
-      // seed to only the windows that will still need it on the next push.
-      for (let i = Math.max(0, count - 99); i < count; ++i) {
-        if (!kernel.seedRecords(prefix[i].millis, penaltyCode(prefix[i].penalty), count - i)) {
-          throw new RangeError("Rejected record seed");
-        }
-      }
+      result.currentRecords = marksBefore(positions.length);
+      seed(prefix, count, result.currentRecords);
     },
 
     // Neither a later append nor a caller mutating a response may affect other responses.
