@@ -185,3 +185,18 @@ it("detects an average first set on the very last affected ending", () => {
   stream.repair(rows, 150);
   expect(stream.snapshot()).toStrictEqual(computeRecordHistory(rows));
 });
+
+it("compares a new single with the threshold at the edit even if a later solve is faster", () => {
+  const rows = solves.map((s, i) => ({ ...s, millis: i === 280 ? 100 : 10000, penalty: null }));
+  const stream = createRecordStream()!;
+  rows.forEach(s => stream.push(s));
+  const before = stream.snapshot();
+  rows[130] = { ...rows[130], millis: 500 };
+  stream.repair(rows, 130);
+  expect(stream.snapshot().currentRecords.single).toEqual(before.currentRecords.single);
+  expect(stream.snapshot().history.filter(e => e.recordType === "single")).toHaveLength(3);
+  expect(stream.snapshot()).toStrictEqual(computeRecordHistory(rows));
+  rows.splice(130, 1);
+  stream.repair(rows, 130);
+  expect(stream.snapshot()).toStrictEqual(computeRecordHistory(rows));
+});
