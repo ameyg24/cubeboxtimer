@@ -633,3 +633,54 @@ Instructions retired fell 79.3%, cycles fell 66.4% and peak footprint fell
 26.4%. These whole-process measurements include startup, data generation,
 the sender and worker, verification and garbage collection. They cannot
 isolate memory use for an individual edit.
+
+## Historical record repair
+
+Run `npm run benchmark:historical` with Git history including `5d7cbed`.
+The runner compares that revision with the current sender and worker
+on identical seeded synthetic histories. Each trace alternates execution
+order over 10 warmup pairs and 301 measured pairs. Every patch and reply
+must match. Independent full replay checks the initial and final snapshots.
+
+The first session holds the newest solves. Distance counts the newer
+solves following the edited one. Penalties alternate between DNF and +2.
+Undo deletes at a fixed distance from the newest solve as the history
+shrinks. The PB control uses a 1 ms fixture so the edited row alternates
+between winning and losing the single record. The runner asserts the
+winner at every step. Tied cases use adjacent timestamp pairs, with one
+pair deliberately split in the separated case.
+
+Apple M4, Node 24.13.0. Each cell reports p50/p95/p99 in microseconds.
+Query includes only the record request. Total includes the immutable
+session edit, projection, patch creation and handling, record computation
+and structured cloning through the reply. Both sides run in process.
+Browser scheduling, storage and rendering are excluded.
+
+| Initial solves / active session, edit | Prior query | Current query | Prior total | Current total |
+|---|---:|---:|---:|---:|
+| 10000 / 1 of 2 penalty 4096 back | 907.92/991.58/1054.96 | 27.63/38.08/46.92 | 970.96/1093.87/1193.87 | 89.96/119.62/157.96 |
+| 25000 / 1 of 2 penalty 4096 back | 1240.08/1434.75/2210.33 | 26.37/41.08/52.29 | 1327.83/1558.00/3966.50 | 111.79/144.88/190.62 |
+| 100000 / 1 of 2 penalty 4096 back | 2758.58/3106.42/4321.21 | 30.08/42.17/50.50 | 2936.33/4240.33/4736.42 | 202.21/260.50/1615.08 |
+| 100000 / 1 of 2 undo 4096 back | 2810.87/4107.33/6001.71 | 38.04/55.21/89.83 | 3031.92/4409.37/6226.21 | 245.88/430.71/1945.75 |
+| 100000 / 1 of 2 penalty 10 back | 10.75/17.75/32.17 | 9.42/15.87/28.50 | 169.08/242.96/1463.17 | 166.21/225.12/1335.08 |
+| 100000 / 1 of 2 penalty 1023 back | 176.75/198.92/224.67 | 177.38/200.08/217.62 | 337.83/396.38/4025.58 | 339.29/387.50/1627.08 |
+| 100000 / 1 of 2 penalty 1024 back | 2322.67/2890.42/4233.92 | 29.54/43.50/56.88 | 2515.04/3929.00/4470.62 | 205.71/292.67/1562.25 |
+| 100000 / 1 of 2 penalty 16384 back | 5259.21/5995.38/7436.13 | 33.25/48.92/52.37 | 5442.83/6860.21/8185.04 | 211.54/303.75/1706.83 |
+| 100000 / 1 of 2 penalty 32768 back | 8526.75/10273.67/11455.50 | 37.87/52.54/76.92 | 8720.29/10604.04/12338.75 | 218.17/325.08/1840.17 |
+| 100000 / 1 of 2 penalty 4096 back PB | 2831.79/3474.13/5030.92 | 695.37/793.29/820.71 | 3020.04/4331.13/5255.50 | 877.62/1046.46/2564.13 |
+| 100000 / 1 of 2 penalty tied 4096 back | 2769.21/3518.87/4968.83 | 29.46/42.04/59.50 | 2949.38/4353.17/6992.46 | 196.25/260.13/1580.37 |
+| 100000 / 1 of 2 penalty tied 4096 back separated | 2944.29/3302.13/4428.37 | 3442.04/3924.04/5191.13 | 3129.25/4366.00/4794.46 | 3620.96/4551.75/5427.08 |
+| 100000 / 1 of 1 penalty 4096 back | 1738.04/2653.54/3450.58 | 27.37/40.08/53.08 | 1869.42/3057.46/3793.92 | 152.63/208.92/280.00 |
+
+At 100,000 solves across two sessions, 4,096 solves back with unique
+timestamps, median total penalty latency fell 93.1% from 2936.33 to 202.21 µs.
+Median total deletion latency fell 91.9% from 3031.92 to 245.88 µs.
+A repeat measured 3002.42 to 201.58 µs for penalties and
+3025.42 to 240.21 µs for deletions.
+
+The PB control still replays the entire suffix but avoids re-sorting.
+Separated pairs require a full check and had higher median total latency
+in both runs. At 1,023 back the existing queue still replays 1,024 rows.
+That can take longer than checking just the affected windows for an older
+edit. These measurements do not establish an optimal crossover or how
+often users change records. Tail timings can vary with garbage collection.
