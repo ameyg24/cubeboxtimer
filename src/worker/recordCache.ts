@@ -3,7 +3,7 @@ import type { TimedSolve } from "../analytics/records";
 import { createRecordStream } from "../analytics/recordStream";
 import { canStream } from "../analytics/rollingWasm";
 import type { SolveChange, SolvesByEvent } from "./protocol";
-import { advancePlan, type RecordPlan } from "./recordPatch";
+import { advancePlan, historicalIndex, type RecordPlan } from "./recordPatch";
 
 function sameRecordInput(a: TimedSolve, b: TimedSolve) {
   return a.id === b.id && Object.is(a.localCreatedAt, b.localCreatedAt) &&
@@ -36,7 +36,8 @@ export function createRecordCache() {
 
   // Owned arrays may change only through accepted worker patches. The
   // update hook must run before any subsequent query, even on array reuse.
-  let tracked: RecordPlan | null = null;
+  type Tracked = RecordPlan & { historical?: { index: number; row?: TimedSolve } };
+  let tracked: Tracked | null = null;
 
   function clear() {
     tracked = null;
@@ -63,6 +64,14 @@ export function createRecordCache() {
   function compute(nextEvent: string, input: TimedSolve[], owned = false) {
     if (owned && tracked?.rows === input && stream && event === nextEvent &&
         tracked.prefix + tracked.pending.length === input.length) {
+      const edit = tracked.historical;
+      if (edit) {
+        if (edit.row) previous[edit.index] = edit.row;
+        else previous.splice(edit.index, 1);
+        stream.repair(previous, edit.index);
+        tracked.historical = undefined;
+        return stream.snapshot();
+      }
       const result = replay(stream, tracked.prefix, tracked.pending, 0);
       tracked.prefix = input.length;
       tracked.pending.length = 0;
@@ -115,7 +124,22 @@ export function createRecordCache() {
     // Never take evidence from the new row. Tail truncation may supply no
     // displaced data, in which case an unordered removal falls back safely.
     const removed = change.remove === 1 ? before?.[offset] : undefined;
-    if (!advancePlan(tracked, change, next, previous, removed)) tracked = null;
+    // A second structural edit invalidates an unqueried historical change.
+    // The old stream is still intact for exact comparison on the next query.
+    if (!tracked.historical) {
+      if (advancePlan(tracked, change, next, previous, removed)) return;
+      const index = historicalIndex(tracked, change, next, previous, removed);
+      if (index >= 0) {
+        const row = change.insert[0] as TimedSolve | undefined;
+        tracked.historical = { index, row: row && {
+          id: row.id, millis: row.millis, penalty: row.penalty, localCreatedAt: row.localCreatedAt,
+        } };
+        tracked.rows = next;
+        tracked.prefix = next.length;
+        return;
+      }
+    }
+    tracked = null;
   }
 
   return {
