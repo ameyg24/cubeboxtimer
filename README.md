@@ -72,6 +72,12 @@ back, the worker uses the original order to resolve ties. Median time
 through the reply fell **91.9% for penalty edits** and **90.7% for deletions**.
 [Compare adjacent and separated pairs](docs/architecture/worker-delivery.md#recent-edits-with-shared-timestamps).
 
+For older edits, the worker checks up to 100 affected window endings
+before deciding whether later records need replay. On 100,000 synthetic
+solves across two sessions in Node, editing 4,096 solves back reduced
+median time through the reply by **93.1% for penalties** and **91.9% for deletions**.
+[See historical timings, record changes and memory use](docs/architecture/worker-delivery.md#historical-record-repair).
+
 ## Features
 
 - **WCA-style timer** - start and stop with the spacebar or a tap, with a visual countdown.
@@ -164,6 +170,8 @@ The app is served at http://localhost:5173 (or the port shown in your terminal).
 | `npm run benchmark:kernel` | Compare current and prior Wasm results and replay percentiles |
 | `npm run profile:cpp` | Measure process counters for the prior array, updated array and AVL tree |
 | `npm run benchmark:worker-buffers` | Measure worker array reuse, first writes and record update latency |
+| `npm run benchmark:historical` | Measure older corrections, including a forced personal best change |
+| `npm run profile:historical` | Measure process counters for historical edits on macOS |
 | `npm run benchmark:recent-ties` | Measure recent corrections across timestamp group sizes and gaps |
 | `npm run profile:recent-ties` | Profile CPU and memory for recent paired timestamps on macOS |
 | `npm run benchmark:recent-edits` | Compare recent penalties and deletions across edit distances |
