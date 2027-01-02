@@ -24,6 +24,7 @@ const priorOps: typeof currentOps | undefined = merged
   ? await import(`${root}/storage/solveEdits.ts`) : undefined;
 
 // Earlier sender-only comparisons deliberately share the current core.
+const crossover = process.env.EDIT_CROSSOVER === "1";
 const historical = process.env.EDIT_HISTORICAL === "1";
 const recent = process.env.EDIT_RECENT === "1";
 const ties = process.env.EDIT_TIES === "1";
@@ -216,7 +217,19 @@ if (process.env.EDIT_PROFILE) {
   else profile(old);
 } else {
   if (!createRecordStream()) throw Error("Solve edit benchmark requires the Wasm record kernels");
-  if (historical) {
+  if (crossover) {
+    for (const count of [5000, 25000, 100000]) compare(count, "penalty", 2, 0, 1, false, 1023);
+    compare(100000, "undo", 2, 0, 1, false, 1023);
+    for (const distance of [10, 128, 159, 160, 192, 256, 512, 1024]) {
+      compare(100000, "penalty", 2, 0, 1, false, distance);
+    }
+    compare(100000, "undo", 2, 0, 1, false, 160);
+    compare(100000, "penalty", 2, 0, 1, false, 512, true);
+    compare(100000, "penalty", 2, 0, 2, false, 512);
+    compare(100000, "penalty", 1, 0, 1, false, 160);
+    compare(100000, "penalty", 1, 0, 1, false, 1023);
+    compare(100000, "append", 2);
+  } else if (historical) {
     for (const count of [10000, 25000, 100000]) compare(count, "penalty", 2, 0, 1, false, 4096);
     compare(100000, "undo", 2, 0, 1, false, 4096);
     for (const distance of [10, 1023, 1024, 16384, 32768]) compare(100000, "penalty", 2, 0, 1, false, distance);
