@@ -163,3 +163,32 @@ it("isolates repeated owned snapshots from downstream mutation", () => {
   second.history[0].solveId = "changed";
   expect(cache.computeOwned("A", input)).toEqual(full(input));
 });
+
+function queuedHistory() {
+  const { pushed, seeded } = observeUpdates();
+  const cache = createRecordCache();
+  let rows = data(1300).map(s => ({ ...s, millis: 10000, penalty: null, cubeDimension: "A" }));
+  cache.computeOwned("A", rows);
+  pushed.mockClear();
+  function edit(start: number, remove: number, ...insert: typeof rows) {
+    rows = rows.slice();
+    rows.splice(start, remove, ...insert);
+    cache.update({ A: rows }, [{ event: "A", start, remove, insert }]);
+  }
+  function check() {
+    expect(cache.computeOwned("A", rows)).toStrictEqual(full(rows));
+  }
+  return { pushed, seeded, edit, check, original: rows };
+}
+
+it.each([159, 160, 161, 512, 1023, 1024])("selects replay for a replacement %i solves back", distance => {
+  const { pushed, edit, check, original } = queuedHistory();
+  const index = original.length - 1 - distance;
+  edit(index, 1, { ...original[index], millis: 12000 });
+  expect(pushed).not.toHaveBeenCalled();
+  check();
+  expect(pushed).toHaveBeenCalledTimes(distance < 160 ? distance + 1 : 100);
+  pushed.mockClear();
+  check();
+  expect(pushed).not.toHaveBeenCalled();
+});
