@@ -786,3 +786,21 @@ in both runs. The append and forced PB controls were slightly slower on
 median. Total p99 varied across runs and sometimes increased even where
 the median improved. Immutable copies and response cloning still contribute
 to total time. The traces do not estimate production edit frequencies.
+
+### Process counters for queued edits
+
+Run `npm run profile:worker-crossover` on macOS. The runner alternates
+versions over four process pairs under `/usr/bin/time -l`. Starting at
+100,000 synthetic solves across two sessions, each process applies 500
+penalty edits and 500 deletions at a distance of 1,023. Full replay checks
+initialization and both phase boundaries.
+
+| Version | Billion instructions retired | Billion cycles | Peak footprint (MiB) |
+|---|---:|---:|---:|
+| prior | 14.954 | 4.304 | 402.30 |
+| current | 12.560 | 3.609 | 355.30 |
+
+Median instructions retired fell 16.0%, cycles fell 16.1% and peak
+footprint fell 11.7%. These measurements include Node startup, fixture
+generation, validation, garbage collection, sender and worker code. They
+cannot isolate the memory cost of a single edit.
