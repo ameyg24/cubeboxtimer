@@ -52,6 +52,8 @@
     "benchmark:projection": "vite-node scripts/projectionBench.ts",
     "benchmark:solve-edits": "sh scripts/solveEditBench.sh",
     "benchmark:merged-edits": "sh scripts/solveEditBench.sh --merged",
+    "benchmark:worker-crossover": "sh scripts/solveEditBench.sh --crossover",
+    "profile:worker-crossover": "sh scripts/solveEditBench.sh --crossover --profile",
     "benchmark:historical": "sh scripts/solveEditBench.sh --historical",
     "profile:historical": "sh scripts/solveEditBench.sh --historical --profile",
     "benchmark:recent-ties": "sh scripts/solveEditBench.sh --recent-ties",
