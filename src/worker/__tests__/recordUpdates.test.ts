@@ -886,3 +886,15 @@ it("retains a deferred historical replacement across a metadata-only change", ()
   worker.check();
   expect(checked).not.toHaveBeenCalled();
 });
+
+it("retains a later penalty change in a merged queue with duplicate IDs", () => {
+  const input = rows(1100).map(s => ({ ...s, id: "same", penalty: null as Row["penalty"] }));
+  input.push(...input.splice(0, 550));
+  input[510].millis = 1;
+  const worker = scenario(input);
+  worker.edit(10, 1, { ...input[10], millis: 25000 });
+  worker.edit(510, 1, { ...input[510], penalty: "DNF" });
+  worker.check();
+  worker.edit(510, 1, { ...input[510], penalty: null });
+  worker.check();
+});
