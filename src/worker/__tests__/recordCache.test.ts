@@ -192,3 +192,15 @@ it.each([159, 160, 161, 512, 1023, 1024])("selects replay for a replacement %i s
   check();
   expect(pushed).not.toHaveBeenCalled();
 });
+
+it.each([159, 160, 1023, 1024])("aligns retained rows after deletion %i solves back", distance => {
+  const { pushed, edit, check, original } = queuedHistory();
+  const index = original.length - 1 - distance;
+  edit(index, 1);
+  check();
+  expect(pushed).toHaveBeenCalledTimes(distance < 160 ? distance : 99);
+  pushed.mockClear();
+  edit(original.length - 1, 0, { ...original[0], localCreatedAt: 1300, millis: 500 });
+  check();
+  expect(pushed).toHaveBeenCalledTimes(1);
+});
