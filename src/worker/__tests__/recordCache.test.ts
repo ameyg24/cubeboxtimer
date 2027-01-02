@@ -219,3 +219,19 @@ it("treats a replacement followed by removal of the same solve as one deletion",
   check();
   expect(pushed).toHaveBeenCalledTimes(99);
 });
+
+it("replays both changes when a later update alters the last queued row", () => {
+  const { pushed, edit, check, original } = queuedHistory();
+  edit(600, 1, { ...original[600], millis: 12000 });
+  edit(1299, 1, { ...original[1299], millis: 1 });
+  check();
+  expect(pushed).toHaveBeenCalledTimes(700);
+});
+
+it("cannot mistake two removals for a single deletion", () => {
+  const { pushed, edit, check } = queuedHistory();
+  edit(600, 1);
+  edit(700, 1);
+  check();
+  expect(pushed).toHaveBeenCalledTimes(698);
+});
