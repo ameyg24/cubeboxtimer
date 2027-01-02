@@ -235,3 +235,12 @@ it("cannot mistake two removals for a single deletion", () => {
   check();
   expect(pushed).toHaveBeenCalledTimes(698);
 });
+
+it.each(["id", "millis", "localCreatedAt"] as const)("rejects a second change to follower %s", field => {
+  const { pushed, edit, check, original } = queuedHistory();
+  edit(400, 1, { ...original[400], millis: 20000 });
+  const next = { ...original[850], [field]: field === "id" ? "new" : 849 };
+  edit(850, 1, next);
+  check();
+  expect(pushed).toHaveBeenCalledTimes(900);
+});
