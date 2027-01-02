@@ -10,6 +10,11 @@ function sameRecordInput(a: TimedSolve, b: TimedSolve) {
     a.millis === b.millis && a.penalty === b.penalty;
 }
 
+// Copy only the fields used by the stream. Stored solves may carry large metadata.
+function recordInput({ id, millis, penalty, localCreatedAt }: TimedSolve): TimedSolve {
+  return { id, millis, penalty, localCreatedAt };
+}
+
 // Session flattening may interleave timestamps. Check order and integer
 // eligibility in a single pass before touching any mutable C++ state.
 function inspect(input: TimedSolve[]) {
@@ -52,9 +57,7 @@ export function createRecordCache() {
       active.rewind(previous);
     }
     for (let i = start; i < solves.length; i++) {
-      const { id, millis, penalty, localCreatedAt } = solves[i];
-      // Own only the fields that affect records, never the full storage objects.
-      const solve = { id, millis, penalty, localCreatedAt };
+      const solve = recordInput(solves[i]);
       active.push(solve);
       previous.push(solve);
     }
@@ -131,9 +134,7 @@ export function createRecordCache() {
       const index = historicalIndex(tracked, change, next, previous, removed);
       if (index >= 0) {
         const row = change.insert[0] as TimedSolve | undefined;
-        tracked.historical = { index, row: row && {
-          id: row.id, millis: row.millis, penalty: row.penalty, localCreatedAt: row.localCreatedAt,
-        } };
+        tracked.historical = { index, row: row && recordInput(row) };
         tracked.rows = next;
         tracked.prefix = next.length;
         return;
