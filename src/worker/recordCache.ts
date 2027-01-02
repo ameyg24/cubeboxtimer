@@ -1,5 +1,5 @@
 import { computeRecordHistory, toChronological } from "../analytics/records";
-import type { TimedSolve } from "../analytics/records";
+import type { RecordHistoryResult, TimedSolve } from "../analytics/records";
 import { createRecordStream } from "../analytics/recordStream";
 import { canStream } from "../analytics/rollingWasm";
 import type { SolveChange, SolvesByEvent } from "./protocol";
@@ -13,6 +13,31 @@ function sameRecordInput(a: TimedSolve, b: TimedSolve) {
 // Copy only the fields used by the stream. Stored solves may carry large metadata.
 function recordInput({ id, millis, penalty, localCreatedAt }: TimedSolve): TimedSolve {
   return { id, millis, penalty, localCreatedAt };
+}
+
+// At 160 newer solves the measured savings cover a bounded comparison
+// of queued rows. See npm run benchmark:record-crossover.
+const REPAIR_DISTANCE = 160;
+
+interface RecordEdit {
+  index: number;
+  row?: TimedSolve;
+}
+
+// Multiple patches can precede a query. Only use single-edit repair if
+// every follower agrees with the committed history, including tie order.
+function queuedEdit(plan: RecordPlan, previous: TimedSolve[]): RecordEdit | undefined {
+  const { prefix, pending } = plan;
+  const distance = previous.length - prefix - 1;
+  if (distance < REPAIR_DISTANCE) return;
+  const inserted = pending.length - distance;
+  if (inserted !== 0 && inserted !== 1) return;
+  for (let i = 0; i < distance; i++) {
+    const old = previous[prefix + 1 + i];
+    const next = pending[inserted + i];
+    if (old !== next && !sameRecordInput(old, next)) return;
+  }
+  return { index: prefix, row: inserted ? recordInput(pending[0]) : undefined };
 }
 
 // Session flattening may interleave timestamps. Check order and integer
@@ -41,7 +66,7 @@ export function createRecordCache() {
 
   // Owned arrays may change only through accepted worker patches. The
   // update hook must run before any subsequent query, even on array reuse.
-  type Tracked = RecordPlan & { historical?: { index: number; row?: TimedSolve } };
+  type Tracked = RecordPlan & { historical?: RecordEdit };
   let tracked: Tracked | null = null;
 
   function clear() {
@@ -67,15 +92,17 @@ export function createRecordCache() {
   function compute(nextEvent: string, input: TimedSolve[], owned = false) {
     if (owned && tracked?.rows === input && stream && event === nextEvent &&
         tracked.prefix + tracked.pending.length === input.length) {
-      const edit = tracked.historical;
+      const edit = tracked.historical ?? queuedEdit(tracked, previous);
+      let result: RecordHistoryResult;
       if (edit) {
         if (edit.row) previous[edit.index] = edit.row;
         else previous.splice(edit.index, 1);
         stream.repair(previous, edit.index);
         tracked.historical = undefined;
-        return stream.snapshot();
+        result = stream.snapshot();
+      } else {
+        result = replay(stream, tracked.prefix, tracked.pending, 0);
       }
-      const result = replay(stream, tracked.prefix, tracked.pending, 0);
       tracked.prefix = input.length;
       tracked.pending.length = 0;
       return result;
