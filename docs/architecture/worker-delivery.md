@@ -702,3 +702,38 @@ Retired instructions fell 85.2%, cycles fell 77.0% and peak footprint fell
 43.0%. The counters include startup, synthetic input generation, validation,
 garbage collection and both sides of the worker exchange. Peak footprint
 describes the whole process and cannot isolate memory allocated per edit.
+
+## Measuring the replay crossover
+
+Run `npm run benchmark:record-crossover`. Two independent C++/Wasm streams
+start with the same 5,000 seeded synthetic solves. One rewinds and pushes
+the entire suffix. The other checks the affected windows and replays the
+suffix if a record could change. Distance counts newer solves. The penalty
+trace alternates DNF and +2. The deletion trace shrinks at each step.
+The winner trace uses a 1 ms solve so every penalty change switches the
+single record holder. The harness checks that switch, compares every
+snapshot and checks the endpoints against full replay.
+
+Each row reports median **suffix / repair** time in microseconds on an
+Apple M4 with Node 24.13.0. Each trace alternates execution order for
+40 warmup pairs and 501 measured pairs. Timing excludes array mutation,
+worker planning, snapshot creation and validation. The command also
+prints p95 and p99.
+
+| Solves back | Penalty | Deletion | Winner changes |
+|---|---:|---:|---:|
+| 100 | 18.71 / 21.04 | 24.37 / 26.83 | 19.29 / 21.54 |
+| 112 | 21.17 / 20.58 | 25.13 / 25.62 | 20.54 / 22.79 |
+| 128 | 24.33 / 22.42 | 28.12 / 25.96 | 23.50 / 25.37 |
+| 144 | 26.00 / 21.96 | 30.46 / 25.96 | 25.92 / 28.13 |
+| 160 | 27.83 / 21.17 | 33.04 / 26.88 | 28.58 / 29.92 |
+| 192 | 33.67 / 21.12 | 37.04 / 25.62 | 33.42 / 36.92 |
+| 256 | 44.25 / 21.21 | 47.38 / 26.54 | 43.37 / 47.33 |
+| 512 | 84.75 / 22.08 | 88.58 / 26.83 | 84.08 / 87.21 |
+| 1023 | 171.75 / 23.17 | 171.58 / 26.04 | 165.67 / 169.83 |
+
+In two runs the first sampled distance where repair won on median was
+112 for penalties and 128 for deletions. Suffix replay won at every
+sampled distance for winner changes. The worker uses 160 as a conservative
+starting point for repair, allowing for the extra cost of checking queued
+rows. That cutoff depends on hardware, runtime and workload.
