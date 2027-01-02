@@ -910,3 +910,20 @@ it("replays a deletion plus a different replacement before resuming appends", ()
   worker.edit(1200, 1);
   worker.check();
 });
+
+it("keeps earlier equal winners stable across queued repair and a later session reload", () => {
+  const input = rows(1300);
+  input.push(...input.splice(0, 650));
+  input[137] = { ...fresh(788), id: "first" };
+  input[138] = { ...fresh(788), id: "second" };
+  const worker = scenario(input);
+  worker.edit(137, 1, { ...input[137], penalty: "DNF" });
+  worker.check();
+  expect(worker.request()).toMatchObject({ currentRecords: { single: { solveId: "second" } } });
+  worker.edit(137, 1, { ...input[137], penalty: null });
+  worker.check();
+  expect(worker.request()).toMatchObject({ currentRecords: { single: { solveId: "first" } } });
+  worker.edit(137, 1);
+  worker.initialize(rows(1299));
+  worker.check();
+});
