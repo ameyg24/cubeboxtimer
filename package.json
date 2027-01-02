@@ -42,6 +42,7 @@
     "benchmark:rolling": "vite-node scripts/rollingBench.ts",
     "test:cpp": "sh cpp/test.sh",
     "benchmark:cpp": "sh cpp/bench.sh",
+    "benchmark:record-crossover": "vite-node scripts/recordCrossover.ts",
     "benchmark:records": "vite-node scripts/recordBench.ts",
     "benchmark:record-kernel": "sh scripts/recordKernelBench.sh",
     "verify:record-kernel": "vite-node scripts/verifyRecordKernel.ts",
