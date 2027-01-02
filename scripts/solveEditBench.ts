@@ -199,7 +199,7 @@ function profileCorrections(old: boolean) {
   const data = history(100000).map((s, i) => ({
     ...s, id: String(i), cubeDimension: event, localCreatedAt: ties ? Math.floor(i / 2) : i,
   }));
-  const distance = historical ? 4096 : recent ? 10 : 0;
+  const distance = crossover ? 1023 : historical ? 4096 : recent ? 10 : 0;
   const worker = receiver(old, data.slice(50000), [data.slice(0, 50000)], 0, distance);
   for (let step = 0; step <= 1000; step++) {
     const mode = step <= 500 ? "penalty" : "undo";
