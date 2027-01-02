@@ -204,3 +204,18 @@ it.each([159, 160, 1023, 1024])("aligns retained rows after deletion %i solves b
   check();
   expect(pushed).toHaveBeenCalledTimes(1);
 });
+
+it("uses one repair for repeated corrections to a queued solve", () => {
+  const { pushed, edit, check, original } = queuedHistory();
+  for (const millis of [15000, 1, 12000]) edit(600, 1, { ...original[600], millis });
+  check();
+  expect(pushed).toHaveBeenCalledTimes(100);
+});
+
+it("treats a replacement followed by removal of the same solve as one deletion", () => {
+  const { pushed, edit, check, original } = queuedHistory();
+  edit(600, 1, { ...original[600], millis: 1 });
+  edit(600, 1);
+  check();
+  expect(pushed).toHaveBeenCalledTimes(99);
+});
