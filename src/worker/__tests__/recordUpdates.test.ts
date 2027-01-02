@@ -898,3 +898,15 @@ it("retains a later penalty change in a merged queue with duplicate IDs", () => 
   worker.edit(510, 1, { ...input[510], penalty: null });
   worker.check();
 });
+
+it("replays a deletion plus a different replacement before resuming appends", () => {
+  const input = rows(1250);
+  const worker = scenario(input);
+  worker.edit(250, 1);
+  worker.edit(1200, 1, fresh(1201, 0));
+  worker.check();
+  worker.edit(input.length, 0, fresh(1250, 1));
+  worker.check();
+  worker.edit(1200, 1);
+  worker.check();
+});
