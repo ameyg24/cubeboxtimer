@@ -78,6 +78,11 @@ solves across two sessions in Node, editing 4,096 solves back reduced
 median time through the reply by **93.1% for penalties** and **91.9% for deletions**.
 [See historical timings, record changes and memory use](docs/architecture/worker-delivery.md#historical-record-repair).
 
+The worker also checks for a single change in a longer queue. On 100,000
+synthetic solves across two sessions in Node, 1,023 solves back, median
+time through the reply fell **45.2% for penalties** and **39.4% for deletions**.
+[See the strategy comparison and tradeoffs](docs/architecture/worker-delivery.md#measuring-the-replay-crossover).
+
 ## Features
 
 - **WCA-style timer** - start and stop with the spacebar or a tap, with a visual countdown.
@@ -170,6 +175,9 @@ The app is served at http://localhost:5173 (or the port shown in your terminal).
 | `npm run benchmark:kernel` | Compare current and prior Wasm results and replay percentiles |
 | `npm run profile:cpp` | Measure process counters for the prior array, updated array and AVL tree |
 | `npm run benchmark:worker-buffers` | Measure worker array reuse, first writes and record update latency |
+| `npm run benchmark:record-crossover` | Compare suffix replay and repair on identical edits |
+| `npm run benchmark:worker-crossover` | Measure queued edits around the replay cutoff |
+| `npm run profile:worker-crossover` | Profile queued edits on macOS |
 | `npm run benchmark:historical` | Measure older corrections, including a forced personal best change |
 | `npm run profile:historical` | Measure process counters for historical edits on macOS |
 | `npm run benchmark:recent-ties` | Measure recent corrections across timestamp group sizes and gaps |
