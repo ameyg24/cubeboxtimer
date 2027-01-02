@@ -180,7 +180,16 @@ repeated IDs and timestamps. Switching the requested event, removing an event
 or restarting the worker drops the state. Short histories, unsupported times
 and unavailable Wasm use full replay.
 
-For an older edit, the [record stream](../../src/analytics/recordStream.ts)
+When a query drains the queue, the worker also considers the older-edit
+strategy if the cut has at least 160 newer solves in the committed history.
+The queue must describe a single net replacement or deletion at the cut.
+The worker checks its length and compares every following row with the
+corresponding committed row, using identity or all four record fields.
+A mismatch keeps the full suffix replay. Several updates to the same row
+can still qualify. This comparison is bounded by the queue size and adds
+no per-solve index. See the [crossover experiment](worker-delivery.md#measuring-the-replay-crossover).
+
+For a qualifying edit, the [record stream](../../src/analytics/recordStream.ts)
 can stop replay early. A replacement at index i can affect only windows
 ending at i through i + 99. Deleting i removes that ending and leaves at
 most 99 later affected endings. Subsequent windows have identical inputs.
