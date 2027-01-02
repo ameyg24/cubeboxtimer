@@ -737,3 +737,52 @@ In two runs the first sampled distance where repair won on median was
 sampled distance for winner changes. The worker uses 160 as a conservative
 starting point for repair, allowing for the extra cost of checking queued
 rows. That cutoff depends on hardware, runtime and workload.
+
+## Choosing replay for queued edits
+
+Run `npm run benchmark:worker-crossover` with `e6e25ef` available locally.
+The runner alternates that revision and the current worker on identical
+synthetic histories for 10 warmup and 301 measured pairs. Every patch and
+reply must match. Full replay checks the first and last snapshots.
+
+The first session contains the newest solves. Undo removes a solve at the
+given distance on each step. The PB trace forces the single record to
+change on every step. Tied timestamps occur in adjacent pairs.
+Cells show p50/p95/p99 in microseconds on an Apple M4 with Node 24.13.0.
+Query times the worker record request. Total runs from the immutable edit
+through the cloned reply, including projection, patch handling and query.
+Both sides run in process. Browser scheduling, storage and UI rendering
+are excluded.
+
+| Initial solves / active session, edit | Prior query | Current query | Prior total | Current total |
+|---|---:|---:|---:|---:|
+| 5000 / 1 of 2 penalty 1023 back | 176.17/213.37/263.50 | 29.04/42.96/52.50 | 234.87/288.08/457.13 | 87.79/115.50/282.58 |
+| 25000 / 1 of 2 penalty 1023 back | 182.29/457.54/1175.54 | 30.29/89.13/251.54 | 280.42/937.58/2816.75 | 127.25/664.17/2141.46 |
+| 100000 / 1 of 2 penalty 1023 back | 167.33/189.83/214.54 | 25.79/33.75/42.75 | 325.62/368.33/1392.46 | 178.46/205.00/1271.92 |
+| 100000 / 1 of 2 undo 1023 back | 176.21/214.63/268.75 | 32.08/42.71/63.92 | 364.21/572.63/2853.08 | 220.87/302.46/378.92 |
+| 100000 / 1 of 2 penalty 10 back | 9.00/15.96/26.96 | 8.92/17.25/25.42 | 157.38/346.71/1455.96 | 158.63/337.46/1217.38 |
+| 100000 / 1 of 2 penalty 128 back | 26.42/30.33/35.50 | 26.96/30.13/35.67 | 180.58/287.54/1434.75 | 175.67/284.87/1901.04 |
+| 100000 / 1 of 2 penalty 159 back | 31.17/32.58/35.46 | 32.38/35.83/45.87 | 186.42/245.25/1704.83 | 181.88/270.96/1895.88 |
+| 100000 / 1 of 2 penalty 160 back | 32.75/44.37/51.67 | 25.46/33.04/47.00 | 186.08/369.96/1726.17 | 177.67/348.50/1383.46 |
+| 100000 / 1 of 2 penalty 192 back | 36.17/37.71/43.25 | 24.33/29.50/36.58 | 183.46/207.88/1266.38 | 171.79/186.37/1204.25 |
+| 100000 / 1 of 2 penalty 256 back | 46.42/48.83/53.83 | 23.33/26.54/35.37 | 195.42/230.42/1870.83 | 171.79/227.17/1297.17 |
+| 100000 / 1 of 2 penalty 512 back | 86.21/103.08/117.50 | 24.96/31.79/38.79 | 236.75/416.13/1327.25 | 176.04/347.67/1240.67 |
+| 100000 / 1 of 2 penalty 1024 back | 23.92/28.50/36.50 | 23.21/26.79/30.46 | 174.88/198.37/1072.54 | 173.08/197.25/1283.12 |
+| 100000 / 1 of 2 undo 160 back | 37.54/46.96/66.38 | 30.79/39.33/52.83 | 228.17/323.75/512.38 | 223.71/521.13/2390.08 |
+| 100000 / 1 of 2 penalty 512 back PB | 86.71/103.25/115.92 | 89.33/103.04/129.79 | 240.50/391.96/1347.92 | 242.08/413.67/1527.96 |
+| 100000 / 1 of 2 penalty tied 512 back | 86.21/97.17/113.75 | 24.29/30.42/42.42 | 236.63/261.75/1340.96 | 175.21/195.75/1177.33 |
+| 100000 / 1 of 1 penalty 160 back | 32.08/36.33/46.46 | 26.33/31.42/42.17 | 147.33/180.08/237.96 | 140.67/161.83/1316.08 |
+| 100000 / 1 of 1 penalty 1023 back | 170.13/196.29/211.33 | 28.46/37.12/43.92 | 285.71/338.38/1135.21 | 149.21/177.71/1059.50 |
+| 100000 / 1 of 2 append 0 back | 3.29/4.79/10.50 | 2.87/4.83/9.04 | 197.08/268.08/1443.42 | 201.58/239.38/1449.33 |
+
+On two sessions starting with 100,000 solves, editing 1,023 solves back
+with unique timestamps reduced median total penalty latency by 45.2%
+from 325.62 to 178.46 µs. Median total deletion latency fell 39.4%
+from 364.21 to 220.87 µs. A repeat measured 343.33 to 192.25 µs for
+penalties and 363.62 to 219.08 µs for deletions.
+
+At 160 back the median total improved for both penalties and deletions
+in both runs. The append and forced PB controls were slightly slower on
+median. Total p99 varied across runs and sometimes increased even where
+the median improved. Immutable copies and response cloning still contribute
+to total time. The traces do not estimate production edit frequencies.
