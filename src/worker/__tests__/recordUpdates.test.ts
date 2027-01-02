@@ -927,3 +927,23 @@ it("keeps earlier equal winners stable across queued repair and a later session 
   worker.initialize(rows(1299));
   worker.check();
 });
+
+it("matches full replay across seeded bursts straddling both strategy boundaries", () => {
+  const input = rows(2400);
+  input.push(...input.splice(0, 1200));
+  const worker = scenario(input);
+  const distances = [159, 160, 161, 512, 1023, 1024];
+  let newest = 1199;
+  for (const [step, sample] of history(120).entries()) {
+    const index = newest - distances[step % distances.length];
+    if (step % 5 === 0) {
+      worker.edit(index, 1);
+      newest--;
+    } else {
+      worker.edit(index, 1, { ...input[index], ...sample });
+    }
+    if (step % 7 === 0) worker.edit(newest - 1, 1, { ...input[newest - 1], millis: step + 1 });
+    if (step % 4 === 0) worker.edit(++newest, 0, fresh(2400 + step, sample.millis));
+    worker.check();
+  }
+});
